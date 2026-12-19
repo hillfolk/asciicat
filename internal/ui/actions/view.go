@@ -105,6 +105,9 @@ func (t *tab) listLines(w, h int) []string {
 	return strings.Split(t.list.View(title, w, h, t.level == lvlRuns, empty), "\n")
 }
 
+// jobsFirstLine is the detail line of the first job (after the title and meta lines).
+const jobsFirstLine = 2
+
 func (t *tab) detailLines(w, h int) []string {
 	run, ok := t.runs[t.sel]
 	if t.sel == 0 || !ok {

@@ -86,6 +86,8 @@ type liveLog struct {
 }
 
 type tab struct {
+	updated time.Time // last successful list load
+
 	d kit.Deps
 
 	list  kit.List
@@ -144,6 +146,9 @@ func New(d kit.Deps) kit.Tab {
 
 func (t *tab) Name() string { return tabName }
 
+// UpdatedAt is when the list was last loaded successfully.
+func (t *tab) UpdatedAt() time.Time { return t.updated }
+
 func (t *tab) Loading() bool {
 	return t.cancelList != nil || len(t.jobFlight) > 0 || len(t.logFlight) > 0 || t.bulk.Running() || t.preparing
 }
@@ -195,10 +200,95 @@ func (t *tab) Update(msg tea.Msg) (kit.Tab, tea.Cmd) {
 			return t, kit.StatusErrCmd(msg.err)
 		}
 		return t, kit.ConfirmCmd(msg.req)
+	case kit.MouseMsg:
+		return t, t.mouse(msg)
 	case kit.BulkDoneMsg:
 		return t, t.onBulkDone(msg)
 	}
 	return t, nil
+}
+
+// mouse handles a click or wheel event. A click on the run list goes back to
+// it and selects the run; a click on the detail enters the jobs, selects the
+// job under it, and opens the log of a job that was already selected. The
+// wheel moves the run list, the job selection or the log. Nothing here starts
+// a mutating action.
+func (t *tab) mouse(m kit.MouseMsg) tea.Cmd {
+	if t.list.Filtering() {
+		return nil
+	}
+	pane, _, y, inside := kit.HitSplit(m, t.level != lvlRuns)
+	switch pane {
+	case kit.PaneList:
+		switch m.Kind {
+		case kit.MouseWheelUp:
+			t.list.Scroll(-1)
+		case kit.MouseWheelDown:
+			t.list.Scroll(1)
+		default:
+			if t.level == lvlLog {
+				t.leaveLog()
+			}
+			t.level = lvlRuns
+			if inside {
+				t.list.ClickRow(y)
+			}
+		}
+		return t.syncSelection()
+	case kit.PaneDetail:
+		return t.mouseDetail(m.Kind, y, m.H, inside)
+	}
+	return nil
+}
+
+func (t *tab) mouseDetail(kind kit.MouseKind, y, h int, inside bool) tea.Cmd {
+	wheel := map[kit.MouseKind]string{kit.MouseWheelUp: "k", kit.MouseWheelDown: "j"}[kind]
+	switch {
+	case t.sel == 0:
+		return nil
+	case t.level == lvlLog:
+		switch kind {
+		case kit.MouseWheelUp:
+			t.pager.Scroll(-kit.WheelStep)
+		case kit.MouseWheelDown:
+			t.pager.Scroll(kit.WheelStep)
+		}
+		return nil
+	case wheel != "":
+		if t.level == lvlJobs {
+			return t.jobsKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(wheel)})
+		}
+		return nil
+	case t.level == lvlRuns:
+		t.level = lvlJobs
+		t.fixJobSel()
+		cmd := t.ensureJobs(t.sel)
+		t.clickJob(y, h, inside)
+		return cmd
+	}
+	if t.clickJob(y, h, inside) {
+		return t.openLog() // a second click on the selected job opens its log
+	}
+	return nil
+}
+
+// clickJob selects the job drawn on detail line y and reports whether that
+// job was already the selected one.
+func (t *tab) clickJob(y, h int, inside bool) (wasSelected bool) {
+	js := t.jobs[t.sel]
+	if !inside || y < jobsFirstLine || len(js) == 0 {
+		return false
+	}
+	cur := t.jobIndex()
+	avail := (h - 1) - jobsFirstLine // pane lines minus the bottom border and the head
+	start := min(max(cur-max(avail, 1)+1, 0), len(js))
+	i := start + y - jobsFirstLine
+	if i < 0 || i >= len(js) {
+		return false
+	}
+	wasSelected = i == cur
+	t.jobSel = js[i].ID
+	return wasSelected
 }
 
 func (t *tab) updateKey(k tea.KeyMsg) tea.Cmd {
@@ -464,6 +554,7 @@ func (t *tab) onList(m listMsg) tea.Cmd {
 		rows = append(rows, kit.Row{ID: strconv.FormatInt(r.ID, 10), Text: rowText(r), Mark: runMark(r.Status, r.Conclusion)})
 	}
 	t.list.SetRows(rows)
+	t.updated = time.Now()
 	return tea.Batch(t.syncSelection(), t.reloadStaleJobs(), t.scheduleTick())
 }
 

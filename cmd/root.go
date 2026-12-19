@@ -30,15 +30,19 @@ const preflightTimeout = 30 * time.Second
 var errReported = errors.New("reported")
 
 var rootCmd = &cobra.Command{
-	Use:   "asciicat",
+	Use:   "asciicat [경로]",
 	Short: "현재 레포의 코드·이슈·PR·액션을 다루는 터미널 깃허브 뷰어",
 	Long: `asciicat은 현재 레포를 터미널에서 탐색하는 깃허브 뷰어입니다.
+
+경로를 주면 그 디렉터리의 레포를 엽니다(레포 안의 하위 디렉터리도 됩니다).
+경로가 없으면 현재 디렉터리를 씁니다.
 
 탭:
   코드    레포의 파일과 디렉터리를 탐색합니다.
   이슈    이슈 목록과 상세 내용을 확인합니다.
   PR      풀 리퀘스트 목록과 상세 내용을 확인합니다.
   액션    워크플로 실행 현황을 확인합니다.`,
+	Args:          cobra.MaximumNArgs(1),
 	SilenceUsage:  true,
 	SilenceErrors: true,
 	RunE:          runApp,
@@ -50,9 +54,36 @@ func fail(cmd *cobra.Command, msg string) error {
 	return errReported
 }
 
-func runApp(cmd *cobra.Command, _ []string) error {
+var noMouse bool
+
+func init() {
+	rootCmd.Flags().BoolVar(&noMouse, "no-mouse", false, "마우스 입력을 끕니다(터미널의 드래그 선택을 그대로 쓰려면)")
+}
+
+// enterDir makes path the working directory, so git, gh and every program
+// asciicat hands the terminal to all run in the chosen repository.
+func enterDir(path string) error {
+	info, err := os.Stat(path)
+	switch {
+	case err != nil:
+		return fmt.Errorf("경로를 열 수 없습니다: %s", path)
+	case !info.IsDir():
+		return fmt.Errorf("디렉터리가 아닙니다: %s", path)
+	}
+	if err := os.Chdir(path); err != nil {
+		return fmt.Errorf("경로로 이동할 수 없습니다: %s", path)
+	}
+	return nil
+}
+
+func runApp(cmd *cobra.Command, args []string) error {
 	if !isatty.IsTerminal(os.Stdout.Fd()) && !isatty.IsCygwinTerminal(os.Stdout.Fd()) {
 		return fail(cmd, "asciicat은 터미널에서 실행해야 합니다.")
+	}
+	if len(args) == 1 {
+		if err := enterDir(args[0]); err != nil {
+			return fail(cmd, err.Error())
+		}
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -89,7 +120,11 @@ func runApp(cmd *cobra.Command, _ []string) error {
 		Edit:        kit.Edit,
 	}
 	tabs := []kit.Tab{code.New(deps), issues.New(deps), prs.New(deps), actions.New(deps)}
-	_, err = tea.NewProgram(ui.New(deps, tabs), tea.WithAltScreen()).Run()
+	opts := []tea.ProgramOption{tea.WithAltScreen()}
+	if !noMouse {
+		opts = append(opts, tea.WithMouseCellMotion())
+	}
+	_, err = tea.NewProgram(ui.New(deps, tabs), opts...).Run()
 	return err
 }
 

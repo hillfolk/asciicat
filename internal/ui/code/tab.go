@@ -9,6 +9,7 @@ package code
 import (
 	"context"
 	"strconv"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -69,6 +70,8 @@ type request struct {
 }
 
 type tab struct {
+	updated time.Time // last successful load
+
 	d      kit.Deps
 	gather func(ctx context.Context, dir string) (*gitinfo.Info, error)
 
@@ -117,6 +120,9 @@ func New(d kit.Deps) kit.Tab {
 
 func (t *tab) Name() string { return tabName }
 
+// UpdatedAt is when the git state was last read successfully.
+func (t *tab) UpdatedAt() time.Time { return t.updated }
+
 func (t *tab) Deactivate() {}
 
 func (t *tab) Loading() bool {
@@ -151,6 +157,8 @@ func (t *tab) Update(msg tea.Msg) (kit.Tab, tea.Cmd) {
 		return t, t.onBranches(msg)
 	case infoMsg:
 		return t, t.onInfo(msg)
+	case kit.MouseMsg:
+		return t, t.mouse(msg)
 	case graphMsg:
 		return t, t.onGraph(msg)
 	case detailMsg:
@@ -170,6 +178,47 @@ func (t *tab) Update(msg tea.Msg) (kit.Tab, tea.Cmd) {
 		return t, t.load()
 	}
 	return t, nil
+}
+
+// mouse handles a click or wheel event: a click selects the row or focuses the
+// pane under it, the wheel moves the list or scrolls the detail. Nothing here
+// starts a mutating action.
+func (t *tab) mouse(m kit.MouseMsg) tea.Cmd {
+	if t.list.Filtering() {
+		return nil
+	}
+	pane, x, y, inside := kit.HitSplit(m, t.focusDetail)
+	switch pane {
+	case kit.PaneList:
+		switch m.Kind {
+		case kit.MouseWheelUp:
+			t.list.Scroll(-1)
+		case kit.MouseWheelDown:
+			t.list.Scroll(1)
+		default:
+			t.focusDetail = false
+			if y == 0 { // the panel title: next section
+				return t.setSection((t.section + 1) % numSections)
+			}
+			if inside {
+				t.list.ClickRow(y)
+			}
+		}
+		return t.syncSelection()
+	case kit.PaneDetail:
+		switch m.Kind {
+		case kit.MouseWheelUp:
+			t.pager.Scroll(-kit.WheelStep)
+		case kit.MouseWheelDown:
+			t.pager.Scroll(kit.WheelStep)
+		default:
+			_ = x
+			if t.sel != "" {
+				t.focusDetail = true
+			}
+		}
+	}
+	return nil
 }
 
 func (t *tab) updateKey(k tea.KeyMsg) tea.Cmd {
@@ -375,6 +424,7 @@ func (t *tab) onInfo(m infoMsg) tea.Cmd {
 		return kit.StatusErrCmd(actionErr(m.err))
 	}
 	t.info = *m.info
+	t.updated = time.Now()
 	if t.section == secBranch {
 		return nil
 	}

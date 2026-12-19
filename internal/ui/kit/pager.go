@@ -113,6 +113,15 @@ func (p *Pager) Update(msg tea.KeyMsg) bool {
 	return true
 }
 
+// Scroll moves the view by d lines (mouse wheel); negative scrolls up.
+func (p *Pager) Scroll(d int) {
+	if d < 0 {
+		p.vp.ScrollUp(-d)
+		return
+	}
+	p.vp.ScrollDown(d)
+}
+
 // View renders exactly h lines, each at most w columns. Zero size gives "".
 func (p *Pager) View(w, h int) string {
 	if w <= 0 || h <= 0 {

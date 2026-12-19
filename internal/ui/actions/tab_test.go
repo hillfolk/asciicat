@@ -227,7 +227,7 @@ func TestRowMarks(t *testing.T) {
 	for _, ln := range lines {
 		for _, n := range []string{"W · a", "W · b", "W · c", "W · d", "W · e"} {
 			if strings.Contains(ln, n) {
-				got[n] = strings.TrimSpace(ln[strings.Index(ln, n)+len(n):])
+				got[n] = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(ln[strings.Index(ln, n)+len(n):]), "│")) // "│" is the panel border
 			}
 		}
 	}

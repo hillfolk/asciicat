@@ -90,7 +90,8 @@ func (t *tab) detailLines(w, h int) []string {
 		}
 		meta += " · " + strings.Join(names, ", ")
 	}
-	body, comments := " 본문 ", " 코멘트"+countSuffix(is, ok)+" "
+	labels := t.subLabels()
+	body, comments := labels[subBody], labels[subComments]
 	if t.sub == subBody {
 		body, comments = kit.StyleTabActive.Render(body), kit.StyleTab.Render(comments)
 	} else {
@@ -102,6 +103,15 @@ func (t *tab) detailLines(w, h int) []string {
 		body + " " + comments,
 	}
 	return append(lines, strings.Split(t.pager.View(w, h-len(lines)), "\n")...)
+}
+
+// subLabelLine is the detail line that holds the sub-view labels.
+const subLabelLine = 2
+
+// subLabels are the sub-view labels of the selected issue, in sub order.
+func (t *tab) subLabels() []string {
+	is, ok := t.detail[t.sel]
+	return []string{" 본문 ", " 코멘트" + countSuffix(is, ok) + " "}
 }
 
 func countSuffix(is gh.Issue, loaded bool) string {

@@ -39,16 +39,15 @@ func RenderSplit(w, h int, focusDetail bool, list, detail func(w, h int) []strin
 	sp := ComputeSplit(w, h)
 	if !sp.Wide {
 		if focusDetail {
-			return strings.Join(FitLines(detail(w, h), w, h), "\n")
+			return strings.Join(boxed(detail, w, h, true), "\n")
 		}
-		return strings.Join(FitLines(list(w, h), w, h), "\n")
+		return strings.Join(boxed(list, w, h, true), "\n")
 	}
-	lw := sp.ListW - 1 // one column for the divider
-	left := FitLines(list(lw, h), lw, h)
-	right := FitLines(detail(sp.DetailW, h), sp.DetailW, h)
+	left := boxed(list, sp.ListW, h, !focusDetail)
+	right := boxed(detail, sp.DetailW, h, focusDetail)
 	out := make([]string, h)
 	for i := range out {
-		out[i] = PadRight(left[i], lw) + StyleDivider.Render("│") + right[i]
+		out[i] = left[i] + right[i]
 	}
 	return strings.Join(out, "\n")
 }

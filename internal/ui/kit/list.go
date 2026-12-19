@@ -245,6 +245,20 @@ func (l *List) setFilter(f string) {
 	}
 }
 
+// Scroll moves the cursor by d rows (mouse wheel).
+func (l *List) Scroll(d int) { l.move(d) }
+
+// ClickRow selects the row drawn on line y of the last View, where line 0 is
+// the title. It reports whether a row was there.
+func (l *List) ClickRow(y int) bool {
+	i := l.offset + y - 1
+	if y < 1 || i < 0 || i >= len(l.visible) {
+		return false
+	}
+	l.cursor = i
+	return true
+}
+
 func (l *List) move(d int) {
 	l.cursor = min(max(l.cursor+d, 0), max(len(l.visible)-1, 0))
 }

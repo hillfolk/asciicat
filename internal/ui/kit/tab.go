@@ -14,6 +14,24 @@ import (
 
 // Tab is one screen of the app. The root sends tea.KeyMsg only to the active
 // tab and every other message to all tabs.
+// Stamped is implemented by tabs that know when their data was last loaded.
+// The zero time means nothing has been loaded yet.
+type Stamped interface {
+	UpdatedAt() time.Time
+}
+
+// UpdatedText formats a load time for the header: the clock time, with the
+// date in front when it was not today. The zero time gives "".
+func UpdatedText(at, now time.Time) string {
+	if at.IsZero() {
+		return ""
+	}
+	if at.Year() == now.Year() && at.YearDay() == now.YearDay() {
+		return "갱신 " + at.Format("15:04:05")
+	}
+	return "갱신 " + at.Format("01-02 15:04")
+}
+
 type Tab interface {
 	Name() string
 	Activate() tea.Cmd // called whenever the tab becomes visible; loads on first call

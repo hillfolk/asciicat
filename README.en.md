@@ -40,6 +40,18 @@ asciicat
 
 `asciicat version` prints the version.
 
+`asciicat <path>` opens the repository at that directory (a subdirectory of the repository works too). Without a path it uses the current directory.
+
+## Mouse
+
+- Click a tab in the tab strip to go to it.
+- Click a list row to select it; click the detail panel to focus it. The focused panel has a green border.
+- Click a sub-view label in the detail (body / comments, a PR's changed files / checks) to switch. On the Code tab, clicking the list panel's title moves to the next section.
+- On the Actions tab, clicking the detail enters the jobs, and clicking the selected job again opens its log.
+- The wheel moves the selection in a list and scrolls a detail.
+- The mouse cannot start an action such as close, merge or push, and a confirmation dialog only answers to the keyboard.
+- While the mouse is on, drag-selecting text in the terminal needs `shift` held (`option` in iTerm2). Turn it off with `asciicat --no-mouse`.
+
 ## Global keys
 
 | Key | Action |

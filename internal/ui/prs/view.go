@@ -11,6 +11,9 @@ import (
 
 var filterNames = [...]string{"열림", "내 PR", "리뷰 요청받음", "닫힘·머지됨"}
 
+// subLabelLine is the detail line that holds the sub-view labels.
+const subLabelLine = 3
+
 var subNames = [...]string{"본문", "변경 파일", "체크", "코멘트"}
 
 // checkMark is the glyph for a combined check state; none is blank.

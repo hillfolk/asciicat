@@ -169,6 +169,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if k, ok := msg.(tea.KeyMsg); ok {
 		return m.updateKey(k)
 	}
+	if e, ok := msg.(tea.MouseMsg); ok {
+		return m.updateMouse(e)
+	}
 
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -424,16 +427,81 @@ func (m Model) headerLine() string {
 			s += kit.StyleWarn.Render(" upstream 없음")
 		}
 	}
+	if len(m.tabs) > 0 {
+		if st, ok := m.tabs[m.active].(kit.Stamped); ok {
+			if txt := kit.UpdatedText(st.UpdatedAt(), time.Now()); txt != "" {
+				s += "   " + kit.StyleDim.Render(txt)
+			}
+		}
+	}
 	return s
 }
 
-func (m Model) tabStrip() string {
+// tabCells are the tab strip's labels, unstyled; tabStrip draws them one
+// column apart and tabAt hit-tests the same layout.
+func (m Model) tabCells() []string {
 	cells := make([]string, len(m.tabs))
 	for i, t := range m.tabs {
-		c := fmt.Sprintf(" %d %s ", i+1, t.Name())
+		cells[i] = fmt.Sprintf(" %d %s ", i+1, t.Name())
 		if t.Loading() {
-			c = fmt.Sprintf(" %d %s %s ", i+1, t.Name(), kit.SpinnerFrameText())
+			cells[i] = fmt.Sprintf(" %d %s %s ", i+1, t.Name(), kit.SpinnerFrameText())
 		}
+	}
+	return cells
+}
+
+// chromeRows returns the number of rows above the body and the body height.
+func (m Model) chromeRows() (top, bodyH int) {
+	top = 2
+	if m.width >= kit.CatMinWidth && m.height >= catMinHeight {
+		top = 3
+	}
+	return top, max(0, m.height-top-2)
+}
+
+// updateMouse handles clicks and the wheel: the tab strip switches tabs, the
+// body goes to the active tab. A confirm dialog takes the keyboard only, so a
+// stray click can never confirm an action.
+func (m Model) updateMouse(e tea.MouseMsg) (tea.Model, tea.Cmd) {
+	kind := kit.MouseClick
+	switch {
+	case e.Button == tea.MouseButtonWheelUp:
+		kind = kit.MouseWheelUp
+	case e.Button == tea.MouseButtonWheelDown:
+		kind = kit.MouseWheelDown
+	case e.Button != tea.MouseButtonLeft || e.Action != tea.MouseActionPress:
+		return m, nil
+	}
+	if m.confirm != nil {
+		return m, nil
+	}
+	if m.overlay != overlayNone {
+		switch kind {
+		case kit.MouseWheelUp:
+			m.pager.Scroll(-kit.WheelStep)
+		case kit.MouseWheelDown:
+			m.pager.Scroll(kit.WheelStep)
+		}
+		return m, nil
+	}
+	top, bodyH := m.chromeRows()
+	if e.Y == 1 && kind == kit.MouseClick {
+		if i := kit.LabelAt(e.X, m.tabCells(), 1); i >= 0 {
+			return m.switchTo(i)
+		}
+		return m, nil
+	}
+	if e.Y < top || e.Y >= top+bodyH || len(m.tabs) == 0 {
+		return m, nil
+	}
+	t, cmd := m.tabs[m.active].Update(kit.MouseMsg{X: e.X, Y: e.Y - top, W: m.width, H: bodyH, Kind: kind})
+	m.tabs[m.active] = t
+	return m, cmd
+}
+
+func (m Model) tabStrip() string {
+	cells := m.tabCells()
+	for i, c := range cells {
 		if i == m.active {
 			c = kit.StyleTabActive.Render(c)
 		} else {

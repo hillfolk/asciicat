@@ -8,6 +8,7 @@ package issues
 import (
 	"context"
 	"strconv"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -51,6 +52,8 @@ type detailReq struct {
 }
 
 type tab struct {
+	updated time.Time // last successful list load
+
 	d kit.Deps
 
 	list  kit.List
@@ -89,6 +92,9 @@ func New(d kit.Deps) kit.Tab {
 }
 
 func (t *tab) Name() string { return tabName }
+
+// UpdatedAt is when the list was last loaded successfully.
+func (t *tab) UpdatedAt() time.Time { return t.updated }
 
 func (t *tab) Deactivate() {}
 
@@ -132,6 +138,8 @@ func (t *tab) Update(msg tea.Msg) (kit.Tab, tea.Cmd) {
 			return t, statusErr(msg.err)
 		}
 		return t, kit.ConfirmCmd(msg.req)
+	case kit.MouseMsg:
+		return t, t.mouse(msg)
 	case kit.BulkDoneMsg:
 		return t, t.onBulkDone(msg)
 	case kit.EditorDoneMsg:
@@ -146,6 +154,50 @@ func (t *tab) Update(msg tea.Msg) (kit.Tab, tea.Cmd) {
 		return t, tea.Batch(status("이슈를 만들었습니다"), t.loadList())
 	}
 	return t, nil
+}
+
+// mouse handles a click or wheel event: a click selects the row or focuses the
+// pane under it (or picks a sub-view label), the wheel moves the list or
+// scrolls the detail. Nothing here starts a mutating action.
+func (t *tab) mouse(m kit.MouseMsg) tea.Cmd {
+	if t.list.Filtering() {
+		return nil
+	}
+	pane, x, y, inside := kit.HitSplit(m, t.focusDetail)
+	switch pane {
+	case kit.PaneList:
+		switch m.Kind {
+		case kit.MouseWheelUp:
+			t.list.Scroll(-1)
+		case kit.MouseWheelDown:
+			t.list.Scroll(1)
+		default:
+			t.focusDetail = false
+			if inside {
+				t.list.ClickRow(y)
+			}
+		}
+		return t.syncSelection()
+	case kit.PaneDetail:
+		switch m.Kind {
+		case kit.MouseWheelUp:
+			t.pager.Scroll(-kit.WheelStep)
+		case kit.MouseWheelDown:
+			t.pager.Scroll(kit.WheelStep)
+		default:
+			if t.sel == 0 {
+				return nil
+			}
+			t.focusDetail = true
+			if inside && y == subLabelLine {
+				if i := kit.LabelAt(x, t.subLabels(), 1); i >= 0 {
+					t.sub = i
+					t.refreshPager()
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func (t *tab) updateKey(k tea.KeyMsg) tea.Cmd {
@@ -341,6 +393,7 @@ func (t *tab) onList(m listMsg) tea.Cmd {
 		rows = append(rows, kit.Row{ID: strconv.Itoa(is.Number), Text: rowText(is), Mark: stateMark(is)})
 	}
 	t.list.SetRows(rows)
+	t.updated = time.Now()
 	return t.syncSelection()
 }
 
