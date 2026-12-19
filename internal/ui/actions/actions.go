@@ -42,7 +42,7 @@ func runAction(done actionDoneMsg, fn func(ctx context.Context) error) tea.Cmd {
 // rerunRequest asks before rerunning run. Only a run that failed offers
 // "failed jobs only"; any other run is rerun whole.
 func rerunRequest(d kit.Deps, run gh.Run) kit.ConfirmRequest {
-	req := kit.ConfirmRequest{Prompt: fmt.Sprintf("실행 #%d 을 재실행합니다", run.Number)}
+	req := kit.ConfirmRequest{Tab: tabName, Prompt: fmt.Sprintf("실행 #%d 을 재실행합니다", run.Number)}
 	if run.Conclusion == "failure" {
 		req.Choices = []string{"실패한 잡만", "전체"}
 		req.Run = func(choice int, _ bool) tea.Cmd {
@@ -70,6 +70,7 @@ func rerunCmd(d kit.Deps, run gh.Run, failedOnly bool) tea.Cmd {
 // cancelRequest asks before cancelling run; the caller checks run.Active().
 func cancelRequest(d kit.Deps, run gh.Run) kit.ConfirmRequest {
 	return kit.ConfirmRequest{
+		Tab:    tabName,
 		Prompt: fmt.Sprintf("실행 #%d 을 취소합니다", run.Number),
 		Run:    func(int, bool) tea.Cmd { return cancelCmd(d, run) },
 	}
@@ -120,7 +121,7 @@ func (t *tab) bulkKey(rerun bool) tea.Cmd {
 		return kit.StatusErrCmd(errNotActive)
 	}
 	hidden := t.list.HiddenMarked()
-	req := kit.ConfirmRequest{}
+	req := kit.ConfirmRequest{Tab: tabName}
 	tag, call := tagBulkCancel, func(id int64, _ bool) func(context.Context) error { return cancelFn(t.d, id) }
 	if rerun {
 		tag, call = tagBulkRerun, func(id int64, failedOnly bool) func(context.Context) error { return rerunFn(t.d, id, failedOnly) }
@@ -174,6 +175,13 @@ func currentBranch(ctx context.Context, git *gitinfo.Ops, detached error) (strin
 	return b, nil
 }
 
+// prepMsg carries the prepared workflow prompt (or why there is none) back to
+// the tab, which clears its busy flag and only then asks the root to show it.
+type prepMsg struct {
+	req kit.ConfirmRequest
+	err error
+}
+
 // workflowPrepCmd lists the active workflows and reads the current branch
 // (inside the command, never in Update) and answers with the confirm request
 // that dispatches one of them, or a status error.
@@ -193,13 +201,14 @@ func workflowPrepCmd(d kit.Deps) tea.Cmd {
 			return err
 		})
 		if err != nil {
-			return kit.StatusMsg{Err: err}
+			return prepMsg{err: err}
 		}
 		choices := make([]string, len(wfs))
 		for i, w := range wfs {
 			choices[i] = string(w.Name)
 		}
-		return kit.ConfirmRequest{
+		return prepMsg{req: kit.ConfirmRequest{
+			Tab:     tabName,
 			Prompt:  fmt.Sprintf("워크플로를 %s 에서 실행합니다", branch),
 			Choices: choices,
 			Run: func(choice int, _ bool) tea.Cmd {
@@ -208,7 +217,7 @@ func workflowPrepCmd(d kit.Deps) tea.Cmd {
 				}
 				return dispatchCmd(d, wfs[choice], branch)
 			},
-		}
+		}}
 	}
 }
 

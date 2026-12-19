@@ -15,6 +15,10 @@ import (
 	"github.com/hillfolk/asciicat/internal/ui/kit"
 )
 
+// tabName is the tab's Name; confirm requests carry it so the root can drop
+// one that arrives after the user moved to another tab.
+const tabName = "이슈"
+
 // Message tags shared with the exec/editor helpers.
 const (
 	tagCreate        = "issue-create"
@@ -63,6 +67,8 @@ type tab struct {
 	inflight   map[int]detailReq
 	tok        int
 
+	preparing bool // the branch prompt is being prepared; mutating keys wait
+
 	summary map[int]gh.Issue // from the list: title, state, author, labels
 	detail  map[int]gh.Issue // from ViewIssue: adds body and comments
 	failed  map[int]bool     // detail load failed or was cancelled
@@ -82,12 +88,12 @@ func New(d kit.Deps) kit.Tab {
 	return t
 }
 
-func (t *tab) Name() string { return "이슈" }
+func (t *tab) Name() string { return tabName }
 
 func (t *tab) Deactivate() {}
 
 func (t *tab) Loading() bool {
-	return t.cancelList != nil || len(t.inflight) > 0 || t.bulk.Running()
+	return t.cancelList != nil || len(t.inflight) > 0 || t.bulk.Running() || t.preparing
 }
 
 // CapturesInput is true while the user types a "/" filter.
@@ -120,6 +126,12 @@ func (t *tab) Update(msg tea.Msg) (kit.Tab, tea.Cmd) {
 		return t, t.onDetail(msg)
 	case actionDoneMsg:
 		return t, t.onAction(msg)
+	case prepMsg:
+		t.preparing = false
+		if msg.err != nil {
+			return t, statusErr(msg.err)
+		}
+		return t, kit.ConfirmCmd(msg.req)
 	case kit.BulkDoneMsg:
 		return t, t.onBulkDone(msg)
 	case kit.EditorDoneMsg:
@@ -206,6 +218,9 @@ func (t *tab) actionKey(k tea.KeyMsg) (tea.Cmd, bool) {
 		if t.bulk.Running() {
 			return statusErr(kit.ErrBulkRunning), true
 		}
+		if t.preparing {
+			return statusErr(kit.ErrPreparing), true
+		}
 	}
 	switch k.String() {
 	case "r":
@@ -241,6 +256,7 @@ func (t *tab) actionKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	case "x":
 		return kit.ConfirmCmd(closeRequest(t.d, n, string(t.summary[n].Title))), true
 	case "b":
+		t.preparing = true
 		return developPrepCmd(t.d, n), true
 	}
 	return openCmd(t.d, n), true

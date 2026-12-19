@@ -244,10 +244,7 @@ func mustConfirm(t *testing.T, e *env) kit.ConfirmRequest {
 func TestDevelopUsesChosenBase(t *testing.T) {
 	e := newEnv(t)
 	e.load(t)
-	_, cmd := e.t.Update(key("b"))
-	msgs := flatten(cmd)
-	require.Len(t, msgs, 1)
-	req, ok := msgs[0].(kit.ConfirmRequest)
+	req, ok := find[kit.ConfirmRequest](e.press(t, "b"))
 	require.True(t, ok)
 	assert.Contains(t, req.Prompt, "#7")
 	require.Len(t, req.Choices, 2)
@@ -267,8 +264,8 @@ func TestDevelopUsesChosenBase(t *testing.T) {
 		}
 		return listJSON, nil
 	})
-	_, cmd = e.t.Update(key("b"))
-	req = flatten(cmd)[0].(kit.ConfirmRequest)
+	req, ok = find[kit.ConfirmRequest](e.press(t, "b"))
+	require.True(t, ok)
 	assert.Len(t, req.Choices, 1)
 }
 
@@ -281,8 +278,8 @@ func TestDetachedHeadOffersOnlyDefault(t *testing.T) {
 		}
 		return listJSON, nil
 	})
-	_, cmd := e.t.Update(key("b"))
-	req := flatten(cmd)[0].(kit.ConfirmRequest)
+	req, ok := find[kit.ConfirmRequest](e.press(t, "b"))
+	require.True(t, ok)
 	assert.Equal(t, []string{"기준: main"}, req.Choices)
 }
 

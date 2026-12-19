@@ -63,6 +63,7 @@ func mergeRequest(d kit.Deps, pr gh.PR) (kit.ConfirmRequest, error) {
 	}
 	n := pr.Number
 	return kit.ConfirmRequest{
+		Tab:     tabName,
 		Prompt:  fmt.Sprintf("PR #%d 을 머지합니다: %s → %s", n, pr.Head, pr.Base),
 		Choices: choices,
 		Toggle:  "머지 후 브랜치 삭제",
@@ -117,6 +118,7 @@ func (t *tab) bulkMergeKey() tea.Cmd {
 		choices[i] = mergeLabel(m)
 	}
 	return kit.ConfirmCmd(kit.ConfirmRequest{
+		Tab:     tabName,
 		Prompt:  kit.BulkPrompt("PR 머지", items, excluded, t.list.HiddenMarked()),
 		Choices: choices,
 		Toggle:  "머지 후 브랜치 삭제",

@@ -20,6 +20,10 @@ import (
 	"github.com/hillfolk/asciicat/internal/ui/kit"
 )
 
+// tabName is the tab's Name; confirm requests carry it so the root can drop
+// one that arrives after the user moved to another tab.
+const tabName = "액션"
+
 // RefreshInterval is how often the run list reloads while a run is active.
 const RefreshInterval = 10 * time.Second
 
@@ -114,6 +118,8 @@ type tab struct {
 	live      *liveLog            // latest log of a still-active run, current key only
 	logFlight map[logKey]request
 	logFailed map[logKey]bool
+
+	preparing bool // the workflow prompt is being prepared; mutating keys wait
 }
 
 // New builds the actions tab.
@@ -136,10 +142,10 @@ func New(d kit.Deps) kit.Tab {
 	return t
 }
 
-func (t *tab) Name() string { return "액션" }
+func (t *tab) Name() string { return tabName }
 
 func (t *tab) Loading() bool {
-	return t.cancelList != nil || len(t.jobFlight) > 0 || len(t.logFlight) > 0 || t.bulk.Running()
+	return t.cancelList != nil || len(t.jobFlight) > 0 || len(t.logFlight) > 0 || t.bulk.Running() || t.preparing
 }
 
 // CapturesInput is true while the user types a "/" filter.
@@ -183,6 +189,12 @@ func (t *tab) Update(msg tea.Msg) (kit.Tab, tea.Cmd) {
 		return t, t.onTick(msg)
 	case actionDoneMsg:
 		return t, t.onAction(msg)
+	case prepMsg:
+		t.preparing = false
+		if msg.err != nil {
+			return t, kit.StatusErrCmd(msg.err)
+		}
+		return t, kit.ConfirmCmd(msg.req)
 	case kit.BulkDoneMsg:
 		return t, t.onBulkDone(msg)
 	}
@@ -291,6 +303,10 @@ func (t *tab) actionKey(k tea.KeyMsg) (tea.Cmd, bool) {
 		if t.bulk.Running() {
 			return kit.StatusErrCmd(kit.ErrBulkRunning), true
 		}
+		if t.preparing {
+			return kit.StatusErrCmd(kit.ErrPreparing), true
+		}
+		t.preparing = true
 		return workflowPrepCmd(t.d), true
 	case "R", "x", "o":
 	default:
@@ -299,6 +315,9 @@ func (t *tab) actionKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	if k.String() == "R" || k.String() == "x" {
 		if t.bulk.Running() {
 			return kit.StatusErrCmd(kit.ErrBulkRunning), true
+		}
+		if t.preparing {
+			return kit.StatusErrCmd(kit.ErrPreparing), true
 		}
 		if t.level == lvlRuns && len(t.list.Marked()) > 0 {
 			return t.bulkKey(k.String() == "R"), true

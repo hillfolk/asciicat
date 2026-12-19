@@ -66,6 +66,13 @@ func pullCmd(d kit.Deps) tea.Cmd {
 	return runAction(done, func(ctx context.Context) error { return d.Git.Pull(ctx) })
 }
 
+// prepMsg carries the prepared push prompt (or why there is none) back to the
+// tab, which clears its busy flag and only then asks the root to show it.
+type prepMsg struct {
+	req kit.ConfirmRequest
+	err error
+}
+
 // pushPrepCmd reads the current branch inside the cmd and answers with the
 // ConfirmRequest for pushing it, or a StatusMsg when pushing is not possible.
 func pushPrepCmd(d kit.Deps) tea.Cmd {
@@ -82,11 +89,11 @@ func pushPrepCmd(d kit.Deps) tea.Cmd {
 		})
 		switch {
 		case err != nil:
-			return kit.StatusMsg{Err: actionErr(err)}
+			return prepMsg{err: actionErr(err)}
 		case branch == "" || branch == "HEAD":
-			return kit.StatusMsg{Err: errDetached}
+			return prepMsg{err: errDetached}
 		}
-		return pushRequest(d, branch, ahead, hasUpstream)
+		return prepMsg{req: pushRequest(d, branch, ahead, hasUpstream)}
 	}
 }
 
@@ -97,6 +104,7 @@ func pushRequest(d kit.Deps, branch string, ahead int, hasUpstream bool) kit.Con
 		prompt = fmt.Sprintf("%s 를 push 합니다 (↑%d)", branch, ahead)
 	}
 	return kit.ConfirmRequest{
+		Tab:    tabName,
 		Prompt: prompt,
 		Run: func(int, bool) tea.Cmd {
 			done := actionDoneMsg{text: fmt.Sprintf("%s 를 push 했습니다", branch), branchChanged: true}

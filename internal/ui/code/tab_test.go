@@ -368,13 +368,13 @@ func TestSwitchDirtyTreeErrorShown(t *testing.T) {
 	assert.False(t, changed)
 }
 
+// confirmFor presses k and returns the confirm request it ends in (the push
+// prompt goes through the tab's prepMsg first).
 func confirmFor(t *testing.T, e *env, k string) kit.ConfirmRequest {
 	t.Helper()
-	_, cmd := e.t.Update(key(k))
-	msgs := flatten(cmd)
-	require.Len(t, msgs, 1)
-	req, ok := msgs[0].(kit.ConfirmRequest)
-	require.True(t, ok, "%#v", msgs[0])
+	msgs := e.press(t, k)
+	req, ok := find[kit.ConfirmRequest](msgs)
+	require.True(t, ok, "%#v", msgs)
 	return req
 }
 
@@ -419,13 +419,14 @@ func TestPushDetachedRefused(t *testing.T) {
 		return base(call)
 	})
 	e.load(t)
-	_, cmd := e.t.Update(key("P"))
-	msgs := flatten(cmd)
-	require.Len(t, msgs, 1)
-	st, ok := msgs[0].(kit.StatusMsg)
-	require.True(t, ok, "%#v", msgs[0])
+	msgs := e.press(t, "P")
+	_, isConfirm := find[kit.ConfirmRequest](msgs)
+	assert.False(t, isConfirm)
+	st, ok := find[kit.StatusMsg](msgs)
+	require.True(t, ok, "%#v", msgs)
 	require.Error(t, st.Err)
 	assert.Contains(t, st.Err.Error(), "브랜치를 체크아웃한 상태에서 push 하세요")
+	assert.False(t, e.t.Loading(), "a refused prompt clears the busy flag")
 	assert.Equal(t, 0, e.count(" push"))
 }
 

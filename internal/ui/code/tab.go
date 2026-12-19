@@ -17,6 +17,10 @@ import (
 	"github.com/hillfolk/asciicat/internal/ui/kit"
 )
 
+// tabName is the tab's Name; confirm requests carry it so the root can drop
+// one that arrives after the user moved to another tab.
+const tabName = "코드"
+
 // List sections, in the order h/l walk through them.
 const (
 	secBranch = iota
@@ -84,6 +88,8 @@ type tab struct {
 	failed    map[string]bool      // detail load failed or was cancelled
 	commitRaw map[string]safe.Text // git show output by hash: immutable, kept across reloads
 	sel       string               // detail key shown in the pager, "" = none
+
+	preparing bool // the push prompt is being prepared; mutating keys wait
 }
 
 // New builds the code tab.
@@ -98,11 +104,11 @@ func New(d kit.Deps) kit.Tab {
 	}
 }
 
-func (t *tab) Name() string { return "코드" }
+func (t *tab) Name() string { return tabName }
 
 func (t *tab) Deactivate() {}
 
-func (t *tab) Loading() bool { return t.cancelLoad != nil || len(t.inflight) > 0 }
+func (t *tab) Loading() bool { return t.cancelLoad != nil || len(t.inflight) > 0 || t.preparing }
 
 // CapturesInput is true while the user types a "/" filter.
 func (t *tab) CapturesInput() bool { return t.list.Filtering() }
@@ -136,6 +142,12 @@ func (t *tab) Update(msg tea.Msg) (kit.Tab, tea.Cmd) {
 		return t, t.onDetail(msg)
 	case actionDoneMsg:
 		return t, t.onAction(msg)
+	case prepMsg:
+		t.preparing = false
+		if msg.err != nil {
+			return t, kit.StatusErrCmd(msg.err)
+		}
+		return t, kit.ConfirmCmd(msg.req)
 	case kit.BranchChangedMsg:
 		if !t.started {
 			return t, nil // Activate will load
@@ -202,6 +214,12 @@ func (t *tab) escape(k tea.KeyMsg) tea.Cmd {
 // actionKey handles the keys that act on git. They are single actions kept in actions.go.
 func (t *tab) actionKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	switch k.String() {
+	case "s", "p", "P":
+		if t.preparing {
+			return kit.StatusErrCmd(kit.ErrPreparing), true
+		}
+	}
+	switch k.String() {
 	case "r":
 		return t.load(), true
 	case "s":
@@ -209,6 +227,7 @@ func (t *tab) actionKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	case "p":
 		return pullCmd(t.d), true
 	case "P":
+		t.preparing = true
 		return pushPrepCmd(t.d), true
 	case "o":
 		return openCmd(t.d), true

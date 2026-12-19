@@ -135,6 +135,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 	case kit.ConfirmRequest:
+		if !m.canOpenConfirm(msg) {
+			cmds = append(cmds, m.setStatus(kit.StatusMsg{Err: errConfirmDropped}))
+			break
+		}
 		c := kit.NewConfirm(msg)
 		m.confirm = &c
 	case kit.StatusMsg:
@@ -166,6 +170,28 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	return m, tea.Batch(append(cmds, m.broadcast(msg))...)
+}
+
+// errConfirmDropped is shown when a confirm request arrives at a moment it
+// must not take over the keyboard; its Run is never called.
+var errConfirmDropped = errors.New("확인 창을 열 수 없어 작업을 취소했습니다")
+
+// canOpenConfirm reports whether r may open now: no dialog is open, the active
+// tab is not taking typed input and r (when it names one) comes from the
+// active tab. A request that arrives late must never replace an open dialog
+// or catch keys the user meant for something else.
+func (m Model) canOpenConfirm(r kit.ConfirmRequest) bool {
+	if m.confirm != nil {
+		return false
+	}
+	if len(m.tabs) == 0 {
+		return r.Tab == ""
+	}
+	active := m.tabs[m.active]
+	if active.CapturesInput() {
+		return false
+	}
+	return r.Tab == "" || r.Tab == active.Name()
 }
 
 // broadcast sends msg to every tab.

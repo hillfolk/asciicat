@@ -15,6 +15,10 @@ import (
 	"github.com/hillfolk/asciicat/internal/ui/kit"
 )
 
+// tabName is the tab's Name; confirm requests carry it so the root can drop
+// one that arrives after the user moved to another tab.
+const tabName = "PR"
+
 // Message tags shared with the exec/editor helpers.
 const (
 	tagCreate        = "pr-create"
@@ -97,7 +101,7 @@ func New(d kit.Deps) kit.Tab {
 	return t
 }
 
-func (t *tab) Name() string { return "PR" }
+func (t *tab) Name() string { return tabName }
 
 func (t *tab) Deactivate() {}
 

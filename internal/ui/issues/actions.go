@@ -33,6 +33,7 @@ func runAction(done actionDoneMsg, fn func(ctx context.Context) error) tea.Cmd {
 // already sanitized (it comes from a safe.Line).
 func closeRequest(d kit.Deps, n int, title string) kit.ConfirmRequest {
 	return kit.ConfirmRequest{
+		Tab:    tabName,
 		Prompt: fmt.Sprintf("이슈 #%d 을 닫습니다: %s", n, title),
 		Run:    func(int, bool) tea.Cmd { return closeCmd(d, n) },
 	}
@@ -73,6 +74,7 @@ func (t *tab) bulkCloseKey() tea.Cmd {
 		return kit.StatusErrCmd(errNothingToClose)
 	}
 	return kit.ConfirmCmd(kit.ConfirmRequest{
+		Tab:    tabName,
 		Prompt: kit.BulkPrompt("이슈 닫기", items, excluded, t.list.HiddenMarked()),
 		Run: func(int, bool) tea.Cmd {
 			return t.bulk.Start(func(ctx context.Context) tea.Cmd {
@@ -125,6 +127,13 @@ func developBases(defaultBranch, current string) []string {
 	return bases
 }
 
+// prepMsg carries the prepared branch prompt (or why there is none) back to
+// the tab, which clears its busy flag and only then asks the root to show it.
+type prepMsg struct {
+	req kit.ConfirmRequest
+	err error
+}
+
 // developPrepCmd reads the current branch (inside the command, never in
 // Update) and answers with the confirm request for the branch action.
 func developPrepCmd(d kit.Deps, n int) tea.Cmd {
@@ -135,19 +144,20 @@ func developPrepCmd(d kit.Deps, n int) tea.Cmd {
 			defer cancel()
 			b, _, _, _, err := d.Git.Current(ctx)
 			if err != nil {
-				return kit.StatusMsg{Err: err}
+				return prepMsg{err: err}
 			}
 			current = b
 		}
 		bases := developBases(string(d.Repo.DefaultBranch), current)
 		if len(bases) == 0 {
-			return kit.StatusMsg{Err: fmt.Errorf("기준 브랜치를 알 수 없습니다")}
+			return prepMsg{err: fmt.Errorf("기준 브랜치를 알 수 없습니다")}
 		}
 		choices := make([]string, len(bases))
 		for i, b := range bases {
 			choices[i] = "기준: " + b
 		}
-		return kit.ConfirmRequest{
+		return prepMsg{req: kit.ConfirmRequest{
+			Tab:     tabName,
 			Prompt:  fmt.Sprintf("이슈 #%d 에서 브랜치를 만들고 전환합니다", n),
 			Choices: choices,
 			Run: func(choice int, _ bool) tea.Cmd {
@@ -156,6 +166,6 @@ func developPrepCmd(d kit.Deps, n int) tea.Cmd {
 				}
 				return developCmd(d, n, bases[choice])
 			},
-		}
+		}}
 	}
 }

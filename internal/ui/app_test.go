@@ -429,3 +429,47 @@ func TestConfirmHintDescribesEnter(t *testing.T) {
 	assert.Contains(t, v, "n/esc 취소")
 	assert.NotContains(t, v, "enter 확인")
 }
+
+const droppedText = "확인 창을 열 수 없어 작업을 취소했습니다"
+
+func TestLateConfirmDoesNotReplaceOpenDialog(t *testing.T) {
+	m, _ := newModel(t, nil)
+	runs := 0
+	first := kit.ConfirmRequest{Prompt: "첫 확인", Tab: "A"}
+	late := kit.ConfirmRequest{Prompt: "늦은 확인", Tab: "A", Run: func(int, bool) tea.Cmd { runs++; return nil }}
+	m = send(m, first, late)
+	v := m.View()
+	assert.Contains(t, v, "첫 확인")
+	assert.NotContains(t, v, "늦은 확인")
+	assert.Contains(t, v, droppedText)
+	assert.True(t, m.statusErr)
+	m = send(m, key("y"))
+	assert.Nil(t, m.confirm)
+	assert.Zero(t, runs, "the dropped request never runs")
+}
+
+func TestConfirmDroppedWhileTabCapturesInput(t *testing.T) {
+	m, s := newModel(t, nil)
+	s[0].captures = true
+	runs := 0
+	m = send(m, kit.ConfirmRequest{Prompt: "늦은 확인", Tab: "A", Run: func(int, bool) tea.Cmd { runs++; return nil }})
+	assert.Nil(t, m.confirm)
+	assert.Contains(t, m.View(), droppedText)
+	m = send(m, key("y"))
+	assert.Equal(t, 1, s[0].keys(), "y goes to the typing tab")
+	assert.Zero(t, runs)
+}
+
+func TestConfirmDroppedFromInactiveTab(t *testing.T) {
+	m, _ := newModel(t, nil)
+	runs := 0
+	m = send(m, kit.ConfirmRequest{Prompt: "다른 탭", Tab: "B", Run: func(int, bool) tea.Cmd { runs++; return nil }})
+	assert.Nil(t, m.confirm)
+	assert.Contains(t, m.View(), droppedText)
+	m = send(m, key("y"))
+	assert.Zero(t, runs)
+
+	m = send(m, kit.ConfirmRequest{Prompt: "이 탭", Tab: "A"})
+	require.NotNil(t, m.confirm, "a request from the active tab opens")
+	assert.Contains(t, m.View(), "이 탭")
+}

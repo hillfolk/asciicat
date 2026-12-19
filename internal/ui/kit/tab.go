@@ -42,6 +42,9 @@ type Deps struct {
 
 // ConfirmRequest asks the root to show a confirm dialog.
 type ConfirmRequest struct {
+	// Tab is the Name of the tab that asked; "" means unknown. The root drops
+	// a request from a tab that is not the active one.
+	Tab     string
 	Prompt  string
 	Choices []string // optional radio list
 	Toggle  string   // optional checkbox label, default off

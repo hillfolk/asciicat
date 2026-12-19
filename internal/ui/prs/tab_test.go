@@ -279,6 +279,7 @@ func TestMergeRequiresConfirm(t *testing.T) {
 	assert.Equal(t, "PR #42 을 머지합니다: feat-a → main", req.Prompt)
 	assert.Equal(t, []string{"스쿼시", "리베이스"}, req.Choices)
 	assert.Equal(t, "머지 후 브랜치 삭제", req.Toggle)
+	assert.Equal(t, tabName, req.Tab, "the root can tell which tab asked")
 	assert.Equal(t, 0, e.count("pr merge"))
 }
 
