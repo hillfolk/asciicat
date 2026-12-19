@@ -67,7 +67,9 @@ func TestPreflight(t *testing.T) {
 				}
 				return nil, nil
 			}}
-			assert.Equal(t, tc.want, Preflight(context.Background(), f))
+			got, err := Preflight(context.Background(), f)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
 			assert.Len(t, f.Calls(), tc.nCalls)
 		})
 	}
@@ -75,7 +77,33 @@ func TestPreflight(t *testing.T) {
 
 func TestPreflightNonCmdrunErrorIsProblem(t *testing.T) {
 	f := &cmdrun.Fake{Reply: func(call []string) ([]byte, error) { return nil, errors.New("boom") }}
-	assert.Equal(t, ProblemNoGitRepo, Preflight(context.Background(), f))
+	got, err := Preflight(context.Background(), f)
+	require.NoError(t, err)
+	assert.Equal(t, ProblemNoGitRepo, got)
+}
+
+func TestPreflightTimeoutIsNotAProblem(t *testing.T) {
+	for _, failAt := range []string{"gh --version", "git rev-parse", "gh auth", "gh repo"} {
+		t.Run(failAt, func(t *testing.T) {
+			timeout := &cmdrun.Error{ExitCode: -1, Cause: context.DeadlineExceeded}
+			f := &cmdrun.Fake{Reply: func(call []string) ([]byte, error) {
+				if call[0]+" "+call[1] == failAt {
+					return nil, timeout
+				}
+				return nil, nil
+			}}
+			got, err := Preflight(context.Background(), f)
+			assert.Equal(t, ProblemNone, got)
+			assert.ErrorIs(t, err, context.DeadlineExceeded)
+		})
+	}
+}
+
+func TestDecodeErrorNamesCommand(t *testing.T) {
+	c := &Client{R: reply(`not json`)}
+	_, err := c.Repo(context.Background())
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "gh repo view: ")
 }
 
 func TestPreflightMessages(t *testing.T) {
