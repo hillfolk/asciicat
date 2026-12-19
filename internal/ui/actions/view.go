@@ -1,0 +1,151 @@
+package actions
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/hillfolk/asciicat/internal/gh"
+	"github.com/hillfolk/asciicat/internal/safe"
+	"github.com/hillfolk/asciicat/internal/ui/kit"
+)
+
+var filterNames = [...]string{"전체", "현재 브랜치", "실패"}
+
+// runMark is the list glyph for a status/conclusion pair: ✓ success, ✗ failure,
+// ● not completed, - anything else (cancelled, skipped, ...).
+func runMark(status, conclusion safe.Line) string {
+	switch {
+	case status != "completed":
+		return "●"
+	case conclusion == "success":
+		return "✓"
+	case conclusion == "failure":
+		return "✗"
+	}
+	return "-"
+}
+
+func rowText(r gh.Run) string { return string(r.Workflow) + " · " + string(r.Title) }
+
+// resultText is the Korean state of a run or job.
+func resultText(status, conclusion safe.Line) string {
+	switch status {
+	case "completed":
+	case "queued", "waiting", "pending", "requested":
+		return "대기 중"
+	default:
+		return "진행 중"
+	}
+	switch conclusion {
+	case "success":
+		return "성공"
+	case "failure":
+		return "실패"
+	case "cancelled":
+		return "취소됨"
+	case "skipped":
+		return "건너뜀"
+	}
+	return string(conclusion)
+}
+
+// logText is what the pager shows for a log. A cut log starts with the notice;
+// the oldest line makes room for it so the pager never drops the newest one.
+func logText(e logEntry) string {
+	body := string(e.text)
+	if strings.TrimSpace(body) == "" {
+		body = "(로그 없음)"
+	}
+	if !e.truncated {
+		return body
+	}
+	lines := strings.Split(body, "\n")
+	if len(lines) >= kit.MaxPagerLines {
+		lines = lines[len(lines)-(kit.MaxPagerLines-1):]
+	}
+	return logNotice + "\n" + strings.Join(lines, "\n")
+}
+
+// refreshPager loads the pager with the current job's log.
+func (t *tab) refreshPager() {
+	key, ok := t.curKey()
+	if !ok {
+		t.pager.SetText("")
+		return
+	}
+	if e, cached := t.logs[key]; cached {
+		t.pager.SetText(logText(e))
+		return
+	}
+	switch {
+	case t.live != nil && t.live.key == key:
+		t.pager.SetText(logText(t.live.entry))
+	case t.logFailed[key]:
+		t.pager.SetText("불러오지 못했습니다. r 로 다시 시도합니다.")
+	default:
+		t.pager.SetText("불러오는 중…")
+	}
+}
+
+// View renders exactly h lines of at most w columns.
+func (t *tab) View(w, h int) string {
+	return kit.RenderSplit(w, h, t.level != lvlRuns, t.listLines, t.detailLines)
+}
+
+func (t *tab) listLines(w, h int) []string {
+	title := "실행 · " + filterNames[t.filter]
+	if t.Loading() {
+		title += " …"
+	}
+	empty := "실행 없음"
+	if t.cancelList != nil {
+		empty = "불러오는 중…"
+	}
+	return strings.Split(t.list.View(title, w, h, t.level == lvlRuns, empty), "\n")
+}
+
+func (t *tab) detailLines(w, h int) []string {
+	run, ok := t.runs[t.sel]
+	if t.sel == 0 || !ok {
+		return []string{kit.StyleDim.Render("선택된 실행 없음")}
+	}
+	meta := fmt.Sprintf("%s · %s · %s · %s", run.Workflow, run.Branch, run.Event, resultText(run.Status, run.Conclusion))
+	lines := []string{
+		kit.StyleTitle.Render(fmt.Sprintf("#%d %s", run.Number, run.Title)),
+		kit.StyleDim.Render(meta),
+	}
+	if t.level == lvlLog {
+		name := ""
+		if j, ok := t.selectedJob(); ok {
+			name = string(j.Name)
+		}
+		lines = append(lines, kit.StyleDim.Render("잡 · "+name))
+		return append(lines, strings.Split(t.pager.View(w, h-len(lines)), "\n")...)
+	}
+	return append(lines, t.jobLines(h-len(lines))...)
+}
+
+// jobLines lists the selected run's jobs in a window of avail lines that keeps
+// the cursor visible.
+func (t *tab) jobLines(avail int) []string {
+	js, loaded := t.jobs[t.sel]
+	switch {
+	case !loaded && t.jobsFailed[t.sel]:
+		return []string{"불러오지 못했습니다. r 로 다시 시도합니다."}
+	case !loaded:
+		return []string{"불러오는 중…"}
+	case len(js) == 0:
+		return []string{"(잡 없음)"}
+	}
+	cur := t.jobIndex()
+	start := min(max(cur-max(avail, 1)+1, 0), len(js))
+	out := make([]string, 0, len(js)-start)
+	for i := start; i < len(js); i++ {
+		line := runMark(js[i].Status, js[i].Conclusion) + " " + string(js[i].Name)
+		if i == cur && t.level == lvlJobs {
+			line = kit.StyleSelected.Render(line)
+		}
+		out = append(out, line)
+	}
+	return out
+}
