@@ -758,3 +758,81 @@ func TestHintsAndName(t *testing.T) {
 	assert.NotEmpty(t, e.t.Hints())
 	assert.Equal(t, 10*time.Second, RefreshInterval)
 }
+
+func TestEscCancelListLoadKeepsRefreshAlive(t *testing.T) {
+	e := newEnv(t)
+	msgs := e.load(t)
+	probe, ok := find[tickProbe](msgs)
+	require.True(t, ok)
+
+	_, cmd := e.t.Update(tickMsg(probe)) // list load starts, tick no longer pending
+	pending := flatten(cmd)
+	require.True(t, e.t.Loading())
+	out := e.press(t, "esc") // cancels the load
+	again, ok := find[tickProbe](out)
+	require.True(t, ok, "cancelling the load re-arms the timer while a run is active")
+	assert.NotEqual(t, probe.gen, again.gen)
+
+	for _, m := range pending { // the cancelled load's late result is dropped
+		_, c := e.t.Update(m)
+		_, dup := find[tickProbe](flatten(c))
+		assert.False(t, dup, "never more than one pending tick")
+	}
+	lists := e.count("run list")
+	e.inject(t, again.gen)
+	assert.Equal(t, lists+1, e.count("run list"))
+}
+
+func TestEscCancelListLoadNoTickWhenHidden(t *testing.T) {
+	e := newEnv(t)
+	e.load(t)
+	_, cmd := e.t.Update(key("r"))
+	flatten(cmd)
+	e.t.Deactivate()
+	out := e.press(t, "esc")
+	_, ok := find[tickProbe](out)
+	assert.False(t, ok)
+}
+
+func TestJobsReloadedOnceAfterRunCompletes(t *testing.T) {
+	e2 := newEnv(t)
+	e2.withList("[" + strings.Join([]string{
+		runJSON(9, 5, "Fix bug", "CI", "in_progress", ""),
+		runJSON(10, 6, "Add thing", "Deploy", "completed", "success"),
+	}, ",") + "]")
+	e2.load(t)
+	assert.Equal(t, 1, e2.count("run view 9 "))
+	e2.press(t, "j") // away from run 9
+	e2.withList("[" + strings.Join([]string{
+		runJSON(9, 5, "Fix bug", "CI", "completed", "failure"),
+		runJSON(10, 6, "Add thing", "Deploy", "completed", "success"),
+	}, ",") + "]")
+	e2.press(t, "r") // the list now says run 9 completed
+	before := e2.count("run view 9 ")
+	e2.press(t, "k")
+	assert.Equal(t, before+1, e2.count("run view 9 "), "jobs cached while active are reloaded once")
+	e2.press(t, "j")
+	e2.press(t, "k")
+	assert.Equal(t, before+1, e2.count("run view 9 "), "and cached after that")
+}
+
+func TestSelectedRunJobsReloadedWhenListFlipsToCompleted(t *testing.T) {
+	e := newEnv(t)
+	e.withList("[" + runJSON(9, 5, "Fix bug", "CI", "in_progress", "") + "]")
+	msgs := e.load(t)
+	probe, ok := find[tickProbe](msgs)
+	require.True(t, ok)
+	require.Equal(t, 1, e.count("run view 9 "))
+
+	// The jobs response is fetched while the run is active, the list after it completed.
+	e.withList("[" + runJSON(9, 5, "Fix bug", "CI", "completed", "failure") + "]")
+	e.inject(t, probe.gen)
+	assert.Equal(t, 3, e.count("run view 9 "), "tick reload, then one reload for the completed run")
+
+	lists := e.count("run list")
+	e.press(t, "f")
+	e.press(t, "f")
+	e.press(t, "f")
+	assert.Equal(t, lists+3, e.count("run list"))
+	assert.Equal(t, 3, e.count("run view 9 "), "later refreshes do not reload again")
+}

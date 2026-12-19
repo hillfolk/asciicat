@@ -73,6 +73,7 @@ type tickMsg struct{ gen int }
 type request struct {
 	tok    int
 	cancel context.CancelFunc
+	active bool // the run was still active when the request started
 }
 
 type liveLog struct {
@@ -104,6 +105,7 @@ type tab struct {
 	sel        int64 // run shown in the detail pane, 0 = none
 	jobs       map[int64][]gh.Job
 	jobsFailed map[int64]bool
+	jobsLive   map[int64]bool // cached jobs were fetched while the run was active
 	jobFlight  map[int64]request
 	jobSel     int64 // job under the cursor in the job list
 
@@ -123,6 +125,7 @@ func New(d kit.Deps) kit.Tab {
 		runs:       map[int64]gh.Run{},
 		jobs:       map[int64][]gh.Job{},
 		jobsFailed: map[int64]bool{},
+		jobsLive:   map[int64]bool{},
 		jobFlight:  map[int64]request{},
 		logs:       map[logKey]logEntry{},
 		logFlight:  map[logKey]request{},
@@ -251,7 +254,7 @@ func (t *tab) escape(k tea.KeyMsg) tea.Cmd {
 		return t.syncSelection()
 	case kit.EscCancelList:
 		t.cancelListLoad()
-		return kit.StatusCmd("불러오기를 취소했습니다")
+		return tea.Batch(kit.StatusCmd("불러오기를 취소했습니다"), t.scheduleTick())
 	default:
 		if req, ok := t.jobFlight[t.sel]; ok {
 			req.cancel()
@@ -419,7 +422,7 @@ func (t *tab) onList(m listMsg) tea.Cmd {
 		rows = append(rows, kit.Row{ID: strconv.FormatInt(r.ID, 10), Text: rowText(r), Mark: runMark(r.Status, r.Conclusion)})
 	}
 	t.list.SetRows(rows)
-	return tea.Batch(t.syncSelection(), t.scheduleTick())
+	return tea.Batch(t.syncSelection(), t.reloadStaleJobs(), t.scheduleTick())
 }
 
 // anyActive reports whether the list holds a run that has not completed.
@@ -469,10 +472,26 @@ func (t *tab) ensureJobs(n int64) tea.Cmd {
 	if _, flying := t.jobFlight[n]; flying {
 		return nil
 	}
-	if _, cached := t.jobs[n]; cached && !t.runs[n].Active() {
+	if _, cached := t.jobs[n]; cached && !t.runs[n].Active() && !t.jobsStale(n) {
 		return nil
 	}
 	return t.loadJobs(n)
+}
+
+// jobsStale reports cached jobs of a run that completed after they were
+// fetched: they may still show a running job.
+func (t *tab) jobsStale(n int64) bool {
+	run, known := t.runs[n]
+	_, cached := t.jobs[n]
+	return known && cached && !run.Active() && t.jobsLive[n]
+}
+
+// reloadStaleJobs reloads the selected run's jobs once after it completed.
+func (t *tab) reloadStaleJobs() tea.Cmd {
+	if _, flying := t.jobFlight[t.sel]; flying || !t.jobsStale(t.sel) {
+		return nil
+	}
+	return t.loadJobs(t.sel)
 }
 
 func (t *tab) loadJobs(n int64) tea.Cmd {
@@ -483,7 +502,7 @@ func (t *tab) loadJobs(n int64) tea.Cmd {
 	t.tok++
 	tok, client := t.tok, t.d.GH
 	ctx, cancel := context.WithTimeout(context.Background(), kit.QueryTimeout)
-	t.jobFlight[n] = request{tok: tok, cancel: cancel}
+	t.jobFlight[n] = request{tok: tok, cancel: cancel, active: t.runs[n].Active()}
 	return func() tea.Msg {
 		js, err := client.RunJobs(ctx, n)
 		return jobsMsg{run: n, tok: tok, jobs: js, err: err}
@@ -504,8 +523,10 @@ func (t *tab) onJobs(m jobsMsg) tea.Cmd {
 		return kit.StatusErrCmd(m.err)
 	}
 	t.jobs[m.run] = m.jobs
+	t.jobsLive[m.run] = req.active
 	if m.run == t.sel {
 		t.fixJobSel()
+		return t.reloadStaleJobs()
 	}
 	return nil
 }
