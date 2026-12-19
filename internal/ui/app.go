@@ -21,7 +21,6 @@ const (
 	successWindow = 3 * time.Second // how long the cat stays happy after a success
 	catWidth      = 7
 	catMinHeight  = 8
-	chromeRows    = 4 // header, tab strip, status line, hint line
 )
 
 // headerMsg carries the result of the startup / branch-change git query.
@@ -313,8 +312,13 @@ func (m Model) View() string {
 		leftW = w - catWidth - 1
 	}
 
-	bodyH := max(0, h-chromeRows)
+	// The cat is 3 rows tall: with it, the top chrome is header, tab strip and
+	// a third row that only carries the cat's last line. The body never overlaps it.
 	lines := []string{m.headerLine(), m.tabStrip()}
+	if showCat {
+		lines = append(lines, "")
+	}
+	bodyH := max(0, h-len(lines)-2)
 	lines = append(lines, m.bodyLines(w, bodyH)...)
 	lines = append(lines, m.statusLine(), m.hintLine())
 
@@ -325,8 +329,8 @@ func (m Model) View() string {
 			JustSucceeded: m.justSucceeded,
 			CIFailed:      m.ciFailed,
 		}))
-		// The cat sits over the right edge of the first three rows; the text
-		// on those rows is shortened to make room.
+		// The cat sits at the right edge of the three top rows; the text on
+		// those rows is shortened to make room.
 		for i := range cat {
 			lines[i] = kit.PadRight(kit.Truncate(lines[i], leftW), leftW) + " " + cat[i]
 		}

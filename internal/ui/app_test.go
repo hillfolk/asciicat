@@ -24,6 +24,7 @@ type stubTab struct {
 	deactiv   int
 	msgs      []tea.Msg
 	views     [][2]int
+	fill      bool // View returns h rows of w '#' characters
 }
 
 func (s *stubTab) Name() string        { return s.name }
@@ -38,6 +39,9 @@ func (s *stubTab) Update(msg tea.Msg) (kit.Tab, tea.Cmd) {
 }
 func (s *stubTab) View(w, h int) string {
 	s.views = append(s.views, [2]int{w, h})
+	if s.fill {
+		return strings.TrimSuffix(strings.Repeat(strings.Repeat("#", max(w, 0))+"\n", max(h, 0)), "\n")
+	}
 	return strings.Repeat(s.name+"\n", max(h, 0))
 }
 func (s *stubTab) keys() (n int) {
@@ -203,9 +207,28 @@ func TestHelpOverlay(t *testing.T) {
 	assert.NotContains(t, m.View(), "탭 전환")
 }
 
-func TestTinyWindow(t *testing.T) {
-	for _, sz := range [][2]int{{20, 5}, {0, 0}, {200, 2}, {1, 1}, {59, 30}} {
+func TestBodyIsNotOverlapped(t *testing.T) {
+	for _, tc := range []struct{ w, h, bodyH int }{{100, 30, 25}, {59, 30, 26}} {
 		m, s := newModel(t, nil)
+		s[0].fill = true
+		m = send(m, tea.WindowSizeMsg{Width: tc.w, Height: tc.h})
+		v := m.View()
+		assert.Equal(t, [2]int{tc.w, tc.bodyH}, s[0].views[len(s[0].views)-1])
+		full := 0
+		for _, ln := range strings.Split(v, "\n") {
+			if strings.Count(ln, "#") == tc.w {
+				full++
+			}
+		}
+		assert.Equal(t, tc.bodyH, full, "every body row keeps all %d columns", tc.w)
+		assert.Equal(t, tc.h, len(strings.Split(v, "\n")))
+	}
+}
+
+func TestTinyWindow(t *testing.T) {
+	for _, sz := range [][2]int{{20, 5}, {0, 0}, {200, 2}, {1, 1}, {59, 30}, {100, 7}, {100, 8}} {
+		m, s := newModel(t, nil)
+		s[0].fill = true
 		m = send(m, tea.WindowSizeMsg{Width: sz[0], Height: sz[1]},
 			kit.StatusMsg{Err: errors.New("한글 오류 메시지가 아주 길게 이어집니다")})
 		v := m.View()
@@ -220,6 +243,22 @@ func TestTinyWindow(t *testing.T) {
 		for _, a := range s[0].views {
 			assert.GreaterOrEqual(t, a[0], 0)
 			assert.GreaterOrEqual(t, a[1], 0)
+		}
+		if sz[0] > 0 && sz[1] > 0 {
+			bodyH := max(0, sz[1]-4)
+			if sz[0] >= kit.CatMinWidth && sz[1] >= catMinHeight {
+				bodyH = max(0, sz[1]-5)
+			}
+			assert.Equal(t, [2]int{sz[0], bodyH}, s[0].views[len(s[0].views)-1], "size %v", sz)
+			if bodyH > 0 {
+				full := 0
+				for _, ln := range lines {
+					if strings.Count(ln, "#") == sz[0] {
+						full++
+					}
+				}
+				assert.Equal(t, bodyH, full, "body rows intact at %v", sz)
+			}
 		}
 		if sz[0] == 20 {
 			assert.NotContains(t, v, `/\_/\`)
