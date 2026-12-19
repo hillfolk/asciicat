@@ -1,0 +1,131 @@
+package kit
+
+import (
+	"os"
+	"strconv"
+	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+)
+
+// FitLines pads or cuts lines to exactly h entries of at most w display columns.
+func FitLines(lines []string, w, h int) []string {
+	out := make([]string, max(h, 0))
+	for i := range out {
+		if i < len(lines) {
+			out[i] = Truncate(lines[i], w)
+		}
+		if lipgloss.Width(out[i]) > w {
+			out[i] = ""
+		}
+	}
+	return out
+}
+
+// RenderSplit draws a list/detail tab body of exactly h lines of at most w
+// columns for any w and h. Narrow screens show one pane (the detail when
+// focusDetail), wide screens show both with a divider.
+func RenderSplit(w, h int, focusDetail bool, list, detail func(w, h int) []string) string {
+	if h <= 0 {
+		return ""
+	}
+	if w <= 0 {
+		return strings.Repeat("\n", h-1) // h empty lines
+	}
+	sp := ComputeSplit(w, h)
+	if !sp.Wide {
+		if focusDetail {
+			return strings.Join(FitLines(detail(w, h), w, h), "\n")
+		}
+		return strings.Join(FitLines(list(w, h), w, h), "\n")
+	}
+	lw := sp.ListW - 1 // one column for the divider
+	left := FitLines(list(lw, h), lw, h)
+	right := FitLines(detail(sp.DetailW, h), sp.DetailW, h)
+	out := make([]string, h)
+	for i := range out {
+		out[i] = PadRight(left[i], lw) + StyleDim.Render("│") + right[i]
+	}
+	return strings.Join(out, "\n")
+}
+
+// EscStep is what an esc key press should do in a list/detail tab.
+type EscStep int
+
+// Esc steps, in priority order.
+const (
+	EscFilter       EscStep = iota // the list consumed it (clearing its filter)
+	EscFocusList                   // return focus from the detail to the list, cancel nothing
+	EscCancelList                  // cancel the in-flight list load
+	EscCancelDetail                // cancel the selected item's detail load
+)
+
+// NextEscStep orders the esc behavior: list filter first, then detail focus,
+// then an in-flight list load, then the selected item's detail load.
+func NextEscStep(listHandled, focusDetail, listLoading bool) EscStep {
+	switch {
+	case listHandled:
+		return EscFilter
+	case focusDetail:
+		return EscFocusList
+	case listLoading:
+		return EscCancelList
+	}
+	return EscCancelDetail
+}
+
+// RemoveTemp deletes a temp file a tab owns but will not use; "" is ignored.
+func RemoveTemp(path string) {
+	if path != "" {
+		_ = os.Remove(path)
+	}
+}
+
+// EditorOutcome classifies an EditorDoneMsg for the tab that owns a tag prefix.
+type EditorOutcome int
+
+// Editor outcomes.
+const (
+	EditorForeign   EditorOutcome = iota // not this tab's tag: ignore, file untouched
+	EditorDropped                        // tag number unparseable: file removed, nothing to report
+	EditorFailed                         // the editor failed: file removed, report m.Err
+	EditorCancelled                      // empty comment: nothing to do
+	EditorReady                          // post the file at m.Path, then delete it
+)
+
+// ClassifyEditorDone parses the item number from a tag "<prefix><number>" and
+// removes the temp file in every case where it will not be posted.
+func ClassifyEditorDone(m EditorDoneMsg, prefix string) (n int, out EditorOutcome) {
+	rest, ok := strings.CutPrefix(m.Tag, prefix)
+	if !ok {
+		return 0, EditorForeign
+	}
+	n, err := strconv.Atoi(rest)
+	switch {
+	case err != nil:
+		RemoveTemp(m.Path)
+		return 0, EditorDropped
+	case m.Err != nil:
+		RemoveTemp(m.Path)
+		return n, EditorFailed
+	case m.Path == "":
+		return n, EditorCancelled
+	}
+	return n, EditorReady
+}
+
+// StatusCmd sets the status line.
+func StatusCmd(text string) tea.Cmd {
+	return func() tea.Msg { return StatusMsg{Text: text} }
+}
+
+// StatusErrCmd shows err on the status line.
+func StatusErrCmd(err error) tea.Cmd {
+	return func() tea.Msg { return StatusMsg{Err: err} }
+}
+
+// ConfirmCmd asks the root to show r.
+func ConfirmCmd(r ConfirmRequest) tea.Cmd {
+	return func() tea.Msg { return r }
+}

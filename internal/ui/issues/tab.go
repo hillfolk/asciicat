@@ -7,9 +7,7 @@ package issues
 
 import (
 	"context"
-	"os"
 	"strconv"
-	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -168,12 +166,12 @@ func (t *tab) updateKey(k tea.KeyMsg) tea.Cmd {
 // to the list and cancels nothing, (3) a list load in flight is cancelled,
 // (4) else the selected issue's detail load is cancelled.
 func (t *tab) escape(k tea.KeyMsg) tea.Cmd {
-	switch {
-	case t.list.Update(k):
+	switch kit.NextEscStep(t.list.Update(k), t.focusDetail, t.cancelList != nil) {
+	case kit.EscFilter:
 		return t.syncSelection()
-	case t.focusDetail:
+	case kit.EscFocusList:
 		t.focusDetail = false
-	case t.cancelList != nil:
+	case kit.EscCancelList:
 		t.cancelListLoad()
 		return status("불러오기를 취소했습니다")
 	default:
@@ -219,7 +217,7 @@ func (t *tab) actionKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	case "c":
 		return t.d.Edit(tagCommentPrefix + strconv.Itoa(n)), true
 	case "x":
-		return confirmCmd(closeRequest(t.d, n, string(t.summary[n].Title))), true
+		return kit.ConfirmCmd(closeRequest(t.d, n, string(t.summary[n].Title))), true
 	case "b":
 		return developPrepCmd(t.d, n), true
 	}
@@ -331,23 +329,14 @@ func (t *tab) refreshIfSelected(n int) {
 }
 
 func (t *tab) onEditorDone(m kit.EditorDoneMsg) tea.Cmd {
-	rest, ok := strings.CutPrefix(m.Tag, tagCommentPrefix)
-	if !ok {
-		return nil
+	n, out := kit.ClassifyEditorDone(m, tagCommentPrefix)
+	switch out {
+	case kit.EditorFailed:
+		return kit.StatusErrCmd(m.Err)
+	case kit.EditorReady:
+		return commentCmd(t.d, n, m.Path)
 	}
-	n, err := strconv.Atoi(rest)
-	if err != nil {
-		removeTemp(m.Path)
-		return nil
-	}
-	if m.Err != nil {
-		removeTemp(m.Path)
-		return statusErr(m.Err)
-	}
-	if m.Path == "" {
-		return nil // empty comment: cancelled
-	}
-	return commentCmd(t.d, n, m.Path)
+	return nil // foreign, unparseable (file removed) or an empty comment
 }
 
 // onAction reports an action's result; on success it refreshes the list and
@@ -369,17 +358,6 @@ func (t *tab) onAction(m actionDoneMsg) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// removeTemp deletes a comment temp file this tab owns but will not post.
-func removeTemp(path string) {
-	if path != "" {
-		_ = os.Remove(path)
-	}
-}
+func status(text string) tea.Cmd { return kit.StatusCmd(text) }
 
-func status(text string) tea.Cmd {
-	return func() tea.Msg { return kit.StatusMsg{Text: text} }
-}
-
-func statusErr(err error) tea.Cmd {
-	return func() tea.Msg { return kit.StatusMsg{Err: err} }
-}
+func statusErr(err error) tea.Cmd { return kit.StatusErrCmd(err) }

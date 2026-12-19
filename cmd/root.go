@@ -18,6 +18,7 @@ import (
 	"github.com/hillfolk/asciicat/internal/ui"
 	"github.com/hillfolk/asciicat/internal/ui/issues"
 	"github.com/hillfolk/asciicat/internal/ui/kit"
+	"github.com/hillfolk/asciicat/internal/ui/prs"
 )
 
 // preflightTimeout bounds the startup checks.
@@ -85,7 +86,7 @@ func runApp(cmd *cobra.Command, _ []string) error {
 		Interactive: kit.Interactive,
 		Edit:        kit.Edit,
 	}
-	tabs := []kit.Tab{placeholderTab("코드"), issues.New(deps), placeholderTab("PR"), placeholderTab("액션")}
+	tabs := []kit.Tab{placeholderTab("코드"), issues.New(deps), prs.New(deps), placeholderTab("액션")}
 	_, err = tea.NewProgram(ui.New(deps, tabs), tea.WithAltScreen()).Run()
 	return err
 }

@@ -31,10 +31,6 @@ func runAction(done actionDoneMsg, fn func(ctx context.Context) error) tea.Cmd {
 	}
 }
 
-func confirmCmd(r kit.ConfirmRequest) tea.Cmd {
-	return func() tea.Msg { return r }
-}
-
 // closeRequest asks for confirmation before closing issue n. title is
 // already sanitized (it comes from a safe.Line).
 func closeRequest(d kit.Deps, n int, title string) kit.ConfirmRequest {

@@ -5,8 +5,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
-
 	"github.com/hillfolk/asciicat/internal/gh"
 	"github.com/hillfolk/asciicat/internal/ui/kit"
 )
@@ -61,27 +59,7 @@ func commentsText(is gh.Issue) string {
 
 // View renders exactly h lines of at most w columns.
 func (t *tab) View(w, h int) string {
-	if h <= 0 {
-		return ""
-	}
-	if w <= 0 {
-		return strings.Repeat("\n", h-1) // h empty lines
-	}
-	sp := kit.ComputeSplit(w, h)
-	if !sp.Wide {
-		if t.focusDetail {
-			return strings.Join(fit(t.detailLines(w, h), w, h), "\n")
-		}
-		return strings.Join(fit(t.listLines(w, h), w, h), "\n")
-	}
-	lw := sp.ListW - 1 // one column for the divider
-	left := fit(t.listLines(lw, h), lw, h)
-	right := fit(t.detailLines(sp.DetailW, h), sp.DetailW, h)
-	out := make([]string, h)
-	for i := range out {
-		out[i] = kit.PadRight(left[i], lw) + kit.StyleDim.Render("│") + right[i]
-	}
-	return strings.Join(out, "\n")
+	return kit.RenderSplit(w, h, t.focusDetail, t.listLines, t.detailLines)
 }
 
 func (t *tab) listLines(w, h int) []string {
@@ -131,18 +109,4 @@ func countSuffix(is gh.Issue, loaded bool) string {
 		return ""
 	}
 	return fmt.Sprintf(" (%d)", len(is.Comments))
-}
-
-// fit pads or cuts lines to exactly h entries of at most w columns.
-func fit(lines []string, w, h int) []string {
-	out := make([]string, h)
-	for i := range out {
-		if i < len(lines) {
-			out[i] = kit.Truncate(lines[i], w)
-		}
-		if lipgloss.Width(out[i]) > w {
-			out[i] = ""
-		}
-	}
-	return out
 }
