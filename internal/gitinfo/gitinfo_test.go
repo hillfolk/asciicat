@@ -45,18 +45,22 @@ func TestParseWorktrees_Bare(t *testing.T) {
 }
 
 func TestParseStatus(t *testing.T) {
-	out := " M cmd/run.go\n?? newfile.go\nA  staged.go\nR  old.go -> new.go\n"
+	out := " M cmd/run.go\x00?? newfile.go\x00A  staged.go\x00R  new.go\x00old.go\x00" +
+		"?? 한글.txt\x00 M my file.txt\x00?? bad\nname.txt\x00"
 	st := parseStatus(out, 0)
-	require.Len(t, st, 4)
-	assert.Equal(t, " M", st[0].Code)
-	assert.Equal(t, "cmd/run.go", st[0].Path)
-	assert.Equal(t, "??", st[1].Code)
-	assert.Equal(t, "newfile.go", st[1].Path)
-	assert.Equal(t, "old.go -> new.go", st[3].Path)
+	require.Len(t, st, 7)
+	assert.Equal(t, FileStatus{Code: " M", Path: "cmd/run.go"}, st[0])
+	assert.Equal(t, FileStatus{Code: "??", Path: "newfile.go"}, st[1])
+	assert.Equal(t, FileStatus{Code: "R ", Path: "new.go", OldPath: "old.go"}, st[3])
+	assert.Equal(t, "한글.txt", st[4].Path)
+	assert.Equal(t, "my file.txt", st[5].Path)
+	assert.False(t, st[5].Unsafe)
+	assert.True(t, st[6].Unsafe, "a control character in the name")
+	assert.NotContains(t, st[6].Path, "\n")
 }
 
 func TestParseStatus_Cap(t *testing.T) {
-	out := " M a\n M b\n M c\n M d\n"
+	out := " M a\x00 M b\x00 M c\x00 M d\x00"
 	st := parseStatus(out, 2)
 	assert.Len(t, st, 2)
 }
@@ -78,13 +82,19 @@ func TestParseLog_SkipsMalformed(t *testing.T) {
 	assert.Equal(t, "subj", cs[0].Subject)
 }
 
-func TestParseLines(t *testing.T) {
-	out := "cmd/run.go\ncmd/term.go\n\ninternal/x.go\r\n"
-	got := parseLines(out, 0)
-	assert.Equal(t, []string{"cmd/run.go", "cmd/term.go", "internal/x.go"}, got)
+func TestParseTracked(t *testing.T) {
+	out := "cmd/run.go\x00한글.txt\x00my file.txt\x00bad\nname\x00"
+	got, unsafeSet := parseTracked(out, 0)
+	require.Len(t, got, 4)
+	assert.Equal(t, "한글.txt", got[1])
+	assert.Equal(t, "my file.txt", got[2])
+	assert.Len(t, unsafeSet, 1)
+	assert.True(t, unsafeSet[got[3]])
 
-	assert.Len(t, parseLines("a\nb\nc\nd\n", 2), 2)
-	assert.Empty(t, parseLines("", 0))
+	got, _ = parseTracked("a\x00b\x00c\x00d\x00", 2)
+	assert.Len(t, got, 2)
+	got, _ = parseTracked("", 0)
+	assert.Empty(t, got)
 }
 
 func TestShortBranch(t *testing.T) {

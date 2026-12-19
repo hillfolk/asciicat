@@ -50,9 +50,9 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	e := &env{root: t.TempDir()}
 	e.info = &gitinfo.Info{
-		Status:  []gitinfo.FileStatus{{Code: " M", Path: "a.go"}, {Code: "??", Path: "new.txt"}, {Code: "R ", Path: "old.go -> moved.go"}},
+		Status:  []gitinfo.FileStatus{{Code: " M", Path: "a.go"}, {Code: "??", Path: "new.txt"}, {Code: "R ", Path: "moved.go", OldPath: "old.go"}, {Code: " M", Path: "한글.txt"}, {Code: " M", Path: "bad?.txt", Unsafe: true}},
 		Commits: []gitinfo.Commit{{Hash: "abc1234", Subject: "first commit", When: "2 hours ago"}, {Hash: "def5678", Subject: "second commit", When: "3 hours ago"}},
-		Tracked: []string{"a.go", "dir/b.go"},
+		Tracked: []string{"a.go", "dir/b.go", "my file.txt"},
 	}
 	e.reply = func(call string) (string, error) {
 		switch {
@@ -206,20 +206,20 @@ func TestSectionsCycle(t *testing.T) {
 	e.load(t)
 	assert.Contains(t, e.view(120, 20), "브랜치 (4)")
 	e.press(t, "l")
-	assert.Contains(t, e.view(120, 20), "변경 파일 (3)")
+	assert.Contains(t, e.view(120, 20), "변경 파일 (5)")
 	e.press(t, "l")
 	assert.Contains(t, e.view(120, 20), "커밋 (2)")
 	e.press(t, "l")
-	assert.Contains(t, e.view(120, 20), "파일 (2)")
+	assert.Contains(t, e.view(120, 20), "파일 (3)")
 	e.press(t, "l")
 	assert.Contains(t, e.view(120, 20), "브랜치 (4)")
 	e.press(t, "h")
-	assert.Contains(t, e.view(120, 20), "파일 (2)")
+	assert.Contains(t, e.view(120, 20), "파일 (3)")
 	// h/l also switch the section while the detail has focus
 	e.press(t, "h")
 	e.press(t, "enter")
 	e.press(t, "l")
-	assert.Contains(t, e.view(120, 20), "파일 (2)")
+	assert.Contains(t, e.view(120, 20), "파일 (3)")
 }
 
 func TestDetailPerSection(t *testing.T) {
@@ -540,4 +540,44 @@ func writeFile(t *testing.T, root, rel, content string) {
 	p := filepath.Join(root, rel)
 	require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
 	require.NoError(t, os.WriteFile(p, []byte(content), 0o600))
+}
+
+func TestKoreanAndSpacedPaths(t *testing.T) {
+	e := newEnv(t)
+	writeFile(t, e.root, "my file.txt", "SPACED-BODY\n")
+	e.load(t)
+	e.press(t, "l")
+	for i := 0; i < 3; i++ {
+		e.press(t, "j") // a.go, new.txt, moved.go, 한글.txt
+	}
+	last := e.f.Calls()[len(e.f.Calls())-1]
+	assert.Equal(t, []string{"한글.txt"}, last[len(last)-1:])
+	assert.Contains(t, strings.Join(last, " "), "diff")
+	assert.Contains(t, strings.Join(last, " "), "-- 한글.txt")
+
+	e.press(t, "l")
+	e.press(t, "l")
+	e.press(t, "G")
+	assert.Contains(t, e.view(120, 20), "SPACED-BODY")
+}
+
+func TestUnsafePathRefused(t *testing.T) {
+	e := newEnv(t)
+	e.load(t)
+	e.press(t, "l")
+	before := e.count("diff --no-color")
+	msgs := e.press(t, "G") // the last changed file has a control character in its name
+	st, ok := find[kit.StatusMsg](msgs)
+	require.True(t, ok)
+	assert.Contains(t, st.Err.Error(), "제어 문자가 포함된 경로는 열 수 없습니다")
+	assert.Equal(t, before, e.count("diff --no-color"), "no diff for the unsafe path")
+}
+
+func TestRemoteBranchRowIsDimWithPlainText(t *testing.T) {
+	e := newEnv(t)
+	e.load(t)
+	for _, r := range e.t.rows() {
+		assert.Equal(t, ansi.Strip(r.Text), r.Text, "row text is plain")
+		assert.Equal(t, r.ID == "origin/only-remote", r.Dim, r.ID)
+	}
 }

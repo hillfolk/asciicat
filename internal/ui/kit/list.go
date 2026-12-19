@@ -7,8 +7,12 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-// Row is one list entry. Mark is the right-aligned status glyph.
-type Row struct{ ID, Text, Mark string }
+// Row is one list entry. Mark is the right-aligned status glyph. Text stays
+// plain (the filter matches it); Dim renders the row faint.
+type Row struct {
+	ID, Text, Mark string
+	Dim            bool
+}
 
 // List is a scrollable, filterable single-column list.
 type List struct {
@@ -162,6 +166,8 @@ func (l *List) renderRow(r Row, w int, selected, focused bool) string {
 		return StyleSelected.Render(line)
 	case selected:
 		return StyleTitle.Render(line)
+	case r.Dim:
+		return StyleDim.Render(line)
 	}
 	return line
 }

@@ -29,6 +29,9 @@ type Info struct {
 	Commits   []Commit
 	Langs     []LangStat
 	Tracked   []string // repo-relative tracked file paths (git ls-files), capped
+	// UnsafeTracked holds the Tracked entries whose real name differs from the
+	// sanitized one; they must not be opened.
+	UnsafeTracked map[string]bool
 	// Err holds a non-fatal error encountered while gathering (e.g. not a git
 	// repo). When set, the other fields may be partially populated.
 	Err error
@@ -42,10 +45,14 @@ type Worktree struct {
 	IsCurrent bool
 }
 
-// FileStatus is one entry from `git status --porcelain`.
+// FileStatus is one entry from `git status --porcelain -z`.
 type FileStatus struct {
-	Code string // two-char XY porcelain code, e.g. " M", "??", "A "
-	Path string
+	Code    string // two-char XY porcelain code, e.g. " M", "??", "A "
+	Path    string // sanitized for display; the new path of a rename or copy
+	OldPath string // sanitized source of a rename or copy, else ""
+	// Unsafe is set when sanitizing changed the path (it holds control
+	// characters), so Path no longer names the real file and must not be opened.
+	Unsafe bool
 }
 
 // Commit is one entry from the recent git log.
@@ -105,36 +112,42 @@ func Gather(ctx context.Context, dir string) (*Info, error) {
 	if out, err := git(ctx, dir, "worktree", "list", "--porcelain"); err == nil {
 		info.Worktrees = parseWorktrees(out, info.Root)
 	}
-	if out, err := git(ctx, dir, "status", "--porcelain"); err == nil {
+	if out, err := git(ctx, dir, "status", "--porcelain=v1", "-z"); err == nil {
 		info.Status = parseStatus(out, defaultMaxStatus)
 	}
 	if out, err := git(ctx, dir, "log", "-n", strconv.Itoa(defaultMaxCommits),
 		"--pretty="+logFormat); err == nil {
 		info.Commits = parseLog(out)
 	}
-	if out, err := git(ctx, dir, "ls-files"); err == nil {
-		info.Tracked = parseLines(out, defaultMaxTracked)
+	if out, err := git(ctx, dir, "ls-files", "-z"); err == nil {
+		info.Tracked, info.UnsafeTracked = parseTracked(out, defaultMaxTracked)
 	}
 	info.Langs = walkLangs(ctx, info.Root, defaultMaxFiles, defaultMaxLangs)
 
 	return info, nil
 }
 
-// parseLines splits newline-separated command output into non-empty trimmed
-// entries, capped at max (0 means unlimited).
-func parseLines(out string, max int) []string {
-	var res []string
-	for _, line := range strings.Split(out, "\n") {
-		line = strings.TrimRight(line, "\r")
-		if line == "" {
+// parseTracked splits `git ls-files -z` output into sanitized paths, capped at
+// max (0 means unlimited). The set holds the sanitized paths whose real name
+// held control characters.
+func parseTracked(out string, max int) (paths []string, unsafe map[string]bool) {
+	for _, p := range strings.Split(out, "\x00") {
+		if p == "" {
 			continue
 		}
-		res = append(res, safe.CleanLine(line))
-		if max > 0 && len(res) >= max {
+		clean := safe.CleanLine(p)
+		if clean != p {
+			if unsafe == nil {
+				unsafe = map[string]bool{}
+			}
+			unsafe[clean] = true
+		}
+		paths = append(paths, clean)
+		if max > 0 && len(paths) >= max {
 			break
 		}
 	}
-	return res
+	return paths, unsafe
 }
 
 // readOnlyPrefix hardens read-only git calls: no fsmonitor daemon is started
@@ -190,16 +203,28 @@ func parseWorktrees(out, currentRoot string) []Worktree {
 	return res
 }
 
-// parseStatus parses `git status --porcelain` output, capping the result at max
-// entries (0 means unlimited).
+// parseStatus parses `git status --porcelain=v1 -z` output: NUL-terminated
+// "XY path" records, where a rename or copy is followed by one more NUL field
+// holding the old path. The result is capped at max entries (0 means unlimited).
 func parseStatus(out string, max int) []FileStatus {
 	var res []FileStatus
-	for _, line := range strings.Split(out, "\n") {
-		line = strings.TrimRight(line, "\r")
-		if len(line) < 4 {
+	fields := strings.Split(out, "\x00")
+	for i := 0; i < len(fields); i++ {
+		rec := fields[i]
+		if len(rec) < 4 {
 			continue
 		}
-		res = append(res, FileStatus{Code: line[:2], Path: safe.CleanLine(strings.TrimSpace(line[3:]))})
+		fs := FileStatus{Code: rec[:2]}
+		raw := rec[3:]
+		fs.Path = safe.CleanLine(raw)
+		fs.Unsafe = fs.Path != raw
+		if strings.ContainsAny(fs.Code, "RC") && i+1 < len(fields) {
+			i++
+			old := fields[i]
+			fs.OldPath = safe.CleanLine(old)
+			fs.Unsafe = fs.Unsafe || fs.OldPath != old
+		}
+		res = append(res, fs)
 		if max > 0 && len(res) >= max {
 			break
 		}

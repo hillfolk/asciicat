@@ -2,6 +2,7 @@ package code
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -29,10 +30,7 @@ func branchRow(b gitinfo.Branch) kit.Row {
 	if b.Worktree != "" {
 		text += " (워크트리: " + b.Worktree + ")"
 	}
-	if b.Remote {
-		text = kit.StyleDim.Render(text)
-	}
-	return kit.Row{ID: b.Name, Text: text}
+	return kit.Row{ID: b.Name, Text: text, Dim: b.Remote}
 }
 
 func (t *tab) rows() []kit.Row {
@@ -58,15 +56,6 @@ func (t *tab) rows() []kit.Row {
 	return rows
 }
 
-// statusPath is the path a status entry's content lives at: for a rename
-// ("old -> new") the new path.
-func statusPath(p string) string {
-	if _, to, ok := strings.Cut(p, " -> "); ok {
-		return to
-	}
-	return p
-}
-
 // detailWork returns the function that loads the detail of (section, id), or
 // nil when there is nothing to load. The function runs inside a tea.Cmd.
 func (t *tab) detailWork(section int, id string) func(ctx context.Context) detailMsg {
@@ -84,7 +73,10 @@ func (t *tab) detailWork(section int, id string) func(ctx context.Context) detai
 				st = s
 			}
 		}
-		path := statusPath(id)
+		path := id
+		if st.Unsafe {
+			return failWork(errUnsafePath)
+		}
 		if st.Code == untrackedCode {
 			if strings.HasSuffix(path, "/") {
 				return func(context.Context) detailMsg {
@@ -103,7 +95,16 @@ func (t *tab) detailWork(section int, id string) func(ctx context.Context) detai
 			return detailMsg{lines: diffLines(raw), hash: id, raw: raw, err: err}
 		}
 	}
+	if t.info.UnsafeTracked[id] {
+		return failWork(errUnsafePath)
+	}
 	return func(context.Context) detailMsg { return readFileMsg(root, id) }
+}
+
+var errUnsafePath = errors.New("제어 문자가 포함된 경로는 열 수 없습니다")
+
+func failWork(err error) func(context.Context) detailMsg {
+	return func(context.Context) detailMsg { return detailMsg{err: err} }
 }
 
 func logLines(cs []gitinfo.Commit) []string {

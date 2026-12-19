@@ -285,3 +285,16 @@ func TestPagerStyledLinesExpandTabs(t *testing.T) {
 		}
 	}
 }
+
+func TestListDimRowFiltersOnPlainText(t *testing.T) {
+	var l List
+	l.SetRows([]Row{{ID: "a", Text: "origin/xyz", Dim: true}, {ID: "b", Text: "main"}})
+	l.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/")})
+	l.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("m")})
+	r, ok := l.Selected()
+	require.True(t, ok)
+	assert.Equal(t, "b", r.ID, "ANSI bytes of the dim style must not match")
+	l.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	out := l.View("t", 20, 4, false, "empty")
+	assert.Contains(t, out, "origin/xyz")
+}
