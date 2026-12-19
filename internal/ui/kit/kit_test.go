@@ -270,3 +270,18 @@ func TestEditorCommand(t *testing.T) {
 	t.Setenv("VISUAL", "code --wait")
 	assert.Equal(t, []string{"code", "--wait", "/x"}, editorCommand("/x").Args)
 }
+
+func TestPagerStyledLinesExpandTabs(t *testing.T) {
+	var p Pager
+	p.SetStyledLines(ColorDiff("diff --git a b\n+\tfoo := bar\n-\t\tbaz\n \tctx"))
+	for _, ln := range p.lines {
+		assert.NotContains(t, ln, "\t")
+	}
+	for _, w := range []int{4, 6, 12} {
+		out := p.View(w, 4)
+		assert.NotContains(t, out, "\t", "w=%d", w)
+		for _, ln := range strings.Split(out, "\n") {
+			assert.LessOrEqual(t, lipgloss.Width(ln), w, "w=%d", w)
+		}
+	}
+}

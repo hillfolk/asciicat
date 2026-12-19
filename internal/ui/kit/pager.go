@@ -24,6 +24,11 @@ func (p *Pager) set(lines []string) {
 	if p.truncated {
 		lines = lines[:MaxPagerLines]
 	}
+	// A tab counts as 0 columns for width math but the terminal expands it, so
+	// make every tab 4 spaces. Tabs are never part of an escape sequence.
+	for i, ln := range lines {
+		lines[i] = strings.ReplaceAll(ln, "\t", "    ")
+	}
 	p.lines, p.fitW = lines, -1
 	p.vp.GotoTop()
 }
@@ -31,7 +36,7 @@ func (p *Pager) set(lines []string) {
 // SetText shows already-sanitized plain text. Any escape sequence left in it is stripped,
 // never interpreted as styling.
 func (p *Pager) SetText(s string) {
-	s = strings.ReplaceAll(ansi.Strip(s), "\t", "    ")
+	s = ansi.Strip(s)
 	p.set(strings.Split(strings.TrimSuffix(s, "\n"), "\n"))
 }
 
