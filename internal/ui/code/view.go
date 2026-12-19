@@ -1,0 +1,191 @@
+package code
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/hillfolk/asciicat/internal/gitinfo"
+	"github.com/hillfolk/asciicat/internal/safe"
+	"github.com/hillfolk/asciicat/internal/ui/kit"
+)
+
+var sectionNames = [numSections]string{"브랜치", "변경 파일", "커밋", "파일"}
+
+var emptyTexts = [numSections]string{"브랜치 없음", "변경 없음", "커밋 없음", "파일 없음"}
+
+const untrackedCode = "??"
+
+// branchRow is one branch line: "*" before the current one, remote-only dimmed,
+// the other worktree's path behind a branch checked out there.
+func branchRow(b gitinfo.Branch) kit.Row {
+	text := "  " + b.Name
+	if b.Current {
+		text = "* " + b.Name
+	}
+	if b.Worktree != "" {
+		text += " (워크트리: " + b.Worktree + ")"
+	}
+	if b.Remote {
+		text = kit.StyleDim.Render(text)
+	}
+	return kit.Row{ID: b.Name, Text: text}
+}
+
+func (t *tab) rows() []kit.Row {
+	var rows []kit.Row
+	switch t.section {
+	case secBranch:
+		for _, b := range t.branches {
+			rows = append(rows, branchRow(b))
+		}
+	case secChanged:
+		for _, s := range t.info.Status {
+			rows = append(rows, kit.Row{ID: s.Path, Text: s.Code + " " + s.Path})
+		}
+	case secCommits:
+		for _, c := range t.info.Commits {
+			rows = append(rows, kit.Row{ID: c.Hash, Text: c.Hash + " " + c.Subject, Mark: c.When})
+		}
+	default:
+		for _, p := range t.info.Tracked {
+			rows = append(rows, kit.Row{ID: p, Text: p})
+		}
+	}
+	return rows
+}
+
+// statusPath is the path a status entry's content lives at: for a rename
+// ("old -> new") the new path.
+func statusPath(p string) string {
+	if _, to, ok := strings.Cut(p, " -> "); ok {
+		return to
+	}
+	return p
+}
+
+// detailWork returns the function that loads the detail of (section, id), or
+// nil when there is nothing to load. The function runs inside a tea.Cmd.
+func (t *tab) detailWork(section int, id string) func(ctx context.Context) detailMsg {
+	git, root := t.d.Git, t.d.Root
+	switch section {
+	case secBranch:
+		return func(ctx context.Context) detailMsg {
+			cs, err := git.Log(ctx, id, branchLogCount)
+			return detailMsg{lines: logLines(cs), err: err}
+		}
+	case secChanged:
+		var st gitinfo.FileStatus
+		for _, s := range t.info.Status {
+			if s.Path == id {
+				st = s
+			}
+		}
+		path := statusPath(id)
+		if st.Code == untrackedCode {
+			if strings.HasSuffix(path, "/") {
+				return func(context.Context) detailMsg {
+					return detailMsg{lines: []string{kit.StyleDim.Render("(추적되지 않는 디렉터리)")}}
+				}
+			}
+			return func(context.Context) detailMsg { return readFileMsg(root, path) }
+		}
+		return func(ctx context.Context) detailMsg {
+			diff, err := git.Diff(ctx, path)
+			return detailMsg{lines: diffLines(diff), err: err}
+		}
+	case secCommits:
+		return func(ctx context.Context) detailMsg {
+			raw, err := git.Show(ctx, id)
+			return detailMsg{lines: diffLines(raw), hash: id, raw: raw, err: err}
+		}
+	}
+	return func(context.Context) detailMsg { return readFileMsg(root, id) }
+}
+
+func logLines(cs []gitinfo.Commit) []string {
+	if len(cs) == 0 {
+		return []string{kit.StyleDim.Render("(커밋 없음)")}
+	}
+	lines := make([]string, len(cs))
+	for i, c := range cs {
+		lines[i] = fmt.Sprintf("%s %s  %s", kit.StyleTitle.Render(c.Hash), c.Subject, kit.StyleDim.Render(c.When))
+	}
+	return lines
+}
+
+func diffLines(diff safe.Text) []string {
+	if strings.TrimSpace(string(diff)) == "" {
+		return []string{kit.StyleDim.Render("(변경 없음)")}
+	}
+	return kit.ColorDiff(string(diff))
+}
+
+// readFileMsg reads root/rel and renders it with line numbers.
+func readFileMsg(root, rel string) detailMsg {
+	lines, binary, truncated, err := kit.ReadFile(root, rel)
+	switch {
+	case err != nil:
+		return detailMsg{err: err}
+	case binary:
+		return detailMsg{lines: []string{kit.StyleDim.Render("[바이너리 파일 — 표시하지 않음]")}}
+	case len(lines) == 0:
+		return detailMsg{lines: []string{kit.StyleDim.Render("(빈 파일)")}}
+	}
+	gutter := max(len(strconv.Itoa(len(lines))), 3)
+	out := make([]string, len(lines), len(lines)+1)
+	for i, ln := range lines {
+		out[i] = kit.StyleDim.Render(fmt.Sprintf("%*d ", gutter, i+1)) + ln
+	}
+	if truncated {
+		out = append(out, kit.StyleDim.Render("… 잘림"))
+	}
+	return detailMsg{lines: out}
+}
+
+// refreshPager loads the pager with what the selected item's detail shows.
+func (t *tab) refreshPager() {
+	lines, ok := t.content[t.sel]
+	switch {
+	case t.sel == "":
+		t.pager.SetText("")
+	case ok:
+		t.pager.SetStyledLines(lines)
+	case t.failed[t.sel]:
+		t.pager.SetText("불러오지 못했습니다. r 로 다시 시도합니다.")
+	default:
+		t.pager.SetText("불러오는 중…")
+	}
+}
+
+// View renders exactly h lines of at most w columns.
+func (t *tab) View(w, h int) string {
+	return kit.RenderSplit(w, h, t.focusDetail, t.listLines, t.detailLines)
+}
+
+func (t *tab) listLines(w, h int) []string {
+	title := fmt.Sprintf("%s (%d)", sectionNames[t.section], t.total)
+	if t.Loading() {
+		title += " …"
+	}
+	empty := emptyTexts[t.section]
+	if t.cancelLoad != nil {
+		empty = "불러오는 중…"
+	}
+	return strings.Split(t.list.View(title, w, h, !t.focusDetail, empty), "\n")
+}
+
+func (t *tab) detailLines(w, h int) []string {
+	r, ok := t.list.Selected()
+	if t.sel == "" || !ok {
+		return []string{kit.StyleDim.Render("선택된 항목 없음")}
+	}
+	head := []string{
+		kit.StyleTitle.Render(ansi.Strip(r.Text)),
+		kit.StyleDim.Render(sectionNames[t.section]),
+	}
+	return append(head, strings.Split(t.pager.View(w, h-len(head)), "\n")...)
+}

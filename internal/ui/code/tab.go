@@ -1,0 +1,431 @@
+// Package code is the code tab: the local git state as four list sections
+// (branches, changed files, commits, tracked files) with a detail pane, and
+// switch, pull and push actions. It follows the PR tab: every git call and
+// file read runs in a tea.Cmd, detail results are keyed by section and item
+// with a request token so a late result never renders under another
+// selection, and the in-flight work's cancel funcs are kept so esc can abort.
+package code
+
+import (
+	"context"
+	"strconv"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/hillfolk/asciicat/internal/gitinfo"
+	"github.com/hillfolk/asciicat/internal/safe"
+	"github.com/hillfolk/asciicat/internal/ui/kit"
+)
+
+// List sections, in the order h/l walk through them.
+const (
+	secBranch = iota
+	secChanged
+	secCommits
+	secFiles
+	numSections
+)
+
+// branchLogCount is how many recent commits the branch detail shows.
+const branchLogCount = 10
+
+// branchesMsg is the result of Ops.Branches in load generation gen.
+type branchesMsg struct {
+	gen      int
+	branches []gitinfo.Branch
+	err      error
+}
+
+// infoMsg is the result of gather in load generation gen.
+type infoMsg struct {
+	gen  int
+	info *gitinfo.Info
+	err  error
+}
+
+// detailMsg is the result of loading the detail for key under request token tok.
+// hash and raw are set for a commit so the immutable text can be cached.
+type detailMsg struct {
+	key   string
+	tok   int
+	lines []string
+	hash  string
+	raw   safe.Text
+	err   error
+}
+
+type request struct {
+	tok    int
+	cancel context.CancelFunc
+}
+
+type tab struct {
+	d      kit.Deps
+	gather func(ctx context.Context, dir string) (*gitinfo.Info, error)
+
+	list  kit.List
+	pager kit.Pager
+
+	section     int
+	focusDetail bool
+	total       int // rows in the current section, ignoring the filter
+
+	started    bool
+	loadGen    int
+	pending    int // load parts (branches, info) still outstanding
+	cancelLoad context.CancelFunc
+
+	branches []gitinfo.Branch
+	info     gitinfo.Info
+
+	tok       int
+	inflight  map[string]request
+	content   map[string][]string  // rendered detail lines; dropped on every reload
+	failed    map[string]bool      // detail load failed or was cancelled
+	commitRaw map[string]safe.Text // git show output by hash: immutable, kept across reloads
+	sel       string               // detail key shown in the pager, "" = none
+}
+
+// New builds the code tab.
+func New(d kit.Deps) kit.Tab {
+	return &tab{
+		d:         d,
+		gather:    gitinfo.Gather,
+		inflight:  map[string]request{},
+		content:   map[string][]string{},
+		failed:    map[string]bool{},
+		commitRaw: map[string]safe.Text{},
+	}
+}
+
+func (t *tab) Name() string { return "코드" }
+
+func (t *tab) Deactivate() {}
+
+func (t *tab) Loading() bool { return t.cancelLoad != nil || len(t.inflight) > 0 }
+
+// CapturesInput is true while the user types a "/" filter.
+func (t *tab) CapturesInput() bool { return t.list.Filtering() }
+
+func (t *tab) Hints() []kit.Hint {
+	return []kit.Hint{
+		{Key: "h/l", Label: "구역"}, {Key: "enter/esc", Label: "상세/목록"},
+		{Key: "s", Label: "전환"}, {Key: "p", Label: "pull"}, {Key: "P", Label: "push"},
+		{Key: "r", Label: "새로고침"}, {Key: "o", Label: "브라우저"},
+	}
+}
+
+// Activate loads everything the first time the tab becomes visible.
+func (t *tab) Activate() tea.Cmd {
+	if t.started {
+		return nil
+	}
+	t.started = true
+	return t.load()
+}
+
+func (t *tab) Update(msg tea.Msg) (kit.Tab, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.KeyMsg:
+		return t, t.updateKey(msg)
+	case branchesMsg:
+		return t, t.onBranches(msg)
+	case infoMsg:
+		return t, t.onInfo(msg)
+	case detailMsg:
+		return t, t.onDetail(msg)
+	case actionDoneMsg:
+		return t, t.onAction(msg)
+	case kit.BranchChangedMsg:
+		if !t.started {
+			return t, nil // Activate will load
+		}
+		return t, t.load()
+	}
+	return t, nil
+}
+
+func (t *tab) updateKey(k tea.KeyMsg) tea.Cmd {
+	if t.list.Filtering() {
+		t.list.Update(k)
+		return t.syncSelection()
+	}
+	if k.String() == "esc" {
+		return t.escape(k)
+	}
+	switch k.String() {
+	case "h":
+		return t.setSection((t.section + numSections - 1) % numSections)
+	case "l":
+		return t.setSection((t.section + 1) % numSections)
+	case "enter":
+		if t.sel != "" {
+			t.focusDetail = true
+		}
+		return nil
+	}
+	if cmd, ok := t.actionKey(k); ok {
+		return cmd
+	}
+	if t.focusDetail {
+		t.pager.Update(k)
+		return nil
+	}
+	t.list.Update(k)
+	return t.syncSelection()
+}
+
+// escape: (1) a list filter is cleared by the list, (2) detail focus returns
+// to the list and cancels nothing, (3) a load in flight is cancelled, (4) else
+// the selected item's detail load is cancelled.
+func (t *tab) escape(k tea.KeyMsg) tea.Cmd {
+	switch kit.NextEscStep(t.list.Update(k), t.focusDetail, t.cancelLoad != nil) {
+	case kit.EscFilter:
+		return t.syncSelection()
+	case kit.EscFocusList:
+		t.focusDetail = false
+	case kit.EscCancelList:
+		t.cancelLoading()
+		return kit.StatusCmd("불러오기를 취소했습니다")
+	default:
+		if req, ok := t.inflight[t.sel]; ok {
+			req.cancel()
+			delete(t.inflight, t.sel)
+			t.failed[t.sel] = true
+			t.refreshPager()
+			return kit.StatusCmd("불러오기를 취소했습니다")
+		}
+	}
+	return nil
+}
+
+// actionKey handles the keys that act on git. They are single actions kept in actions.go.
+func (t *tab) actionKey(k tea.KeyMsg) (tea.Cmd, bool) {
+	switch k.String() {
+	case "r":
+		return t.load(), true
+	case "s":
+		return t.switchKey(), true
+	case "p":
+		return pullCmd(t.d), true
+	case "P":
+		return pushPrepCmd(t.d), true
+	case "o":
+		return openCmd(t.d), true
+	}
+	return nil, false
+}
+
+// switchKey switches to the selected branch, or explains why it cannot.
+func (t *tab) switchKey() tea.Cmd {
+	if t.section != secBranch {
+		return nil
+	}
+	r, ok := t.list.Selected()
+	if !ok {
+		return nil
+	}
+	b, ok := t.branchByName(r.ID)
+	if !ok {
+		return nil
+	}
+	if err := switchRefusal(b); err != nil {
+		return kit.StatusErrCmd(err)
+	}
+	return switchCmd(t.d, b)
+}
+
+func (t *tab) branchByName(name string) (gitinfo.Branch, bool) {
+	for _, b := range t.branches {
+		if b.Name == name {
+			return b, true
+		}
+	}
+	return gitinfo.Branch{}, false
+}
+
+// setSection shows section s with a fresh list (cursor and filter reset).
+func (t *tab) setSection(s int) tea.Cmd {
+	t.section = s
+	t.list = kit.List{}
+	t.rebuild()
+	return t.syncSelection()
+}
+
+// load drops every detail cache that can go stale, cancels what is in flight
+// and re-reads branches and git state.
+func (t *tab) load() tea.Cmd {
+	t.cancelLoading()
+	for _, req := range t.inflight {
+		req.cancel()
+	}
+	t.inflight = map[string]request{}
+	t.content = map[string][]string{}
+	t.failed = map[string]bool{}
+
+	gen, ops, gather, root := t.loadGen, t.d.Git, t.gather, t.d.Root
+	t.pending = 2
+	ctx, cancel := context.WithTimeout(context.Background(), kit.QueryTimeout)
+	t.cancelLoad = cancel
+	return tea.Batch(
+		func() tea.Msg {
+			bs, err := ops.Branches(ctx)
+			return branchesMsg{gen: gen, branches: bs, err: err}
+		},
+		func() tea.Msg {
+			info, err := gather(ctx, root)
+			return infoMsg{gen: gen, info: info, err: err}
+		},
+	)
+}
+
+// cancelLoading aborts the load; its late results are dropped.
+func (t *tab) cancelLoading() {
+	if t.cancelLoad != nil {
+		t.cancelLoad()
+		t.cancelLoad = nil
+	}
+	t.pending = 0
+	t.loadGen++
+}
+
+// partDone counts one load part as finished and releases the load's context after the last.
+func (t *tab) partDone() {
+	t.pending--
+	if t.pending <= 0 && t.cancelLoad != nil {
+		t.cancelLoad()
+		t.cancelLoad = nil
+	}
+}
+
+func (t *tab) onBranches(m branchesMsg) tea.Cmd {
+	if m.gen != t.loadGen || t.cancelLoad == nil {
+		return nil
+	}
+	t.partDone()
+	if m.err != nil {
+		return kit.StatusErrCmd(actionErr(m.err))
+	}
+	t.branches = m.branches
+	if t.section != secBranch {
+		return nil
+	}
+	t.rebuild()
+	return t.syncSelection()
+}
+
+func (t *tab) onInfo(m infoMsg) tea.Cmd {
+	if m.gen != t.loadGen || t.cancelLoad == nil {
+		return nil
+	}
+	t.partDone()
+	if m.err != nil || m.info == nil {
+		if m.err == nil {
+			return nil
+		}
+		return kit.StatusErrCmd(actionErr(m.err))
+	}
+	t.info = *m.info
+	if t.section == secBranch {
+		return nil
+	}
+	t.rebuild()
+	return t.syncSelection()
+}
+
+// rebuild fills the list with the current section's rows.
+func (t *tab) rebuild() {
+	rows := t.rows()
+	t.total = len(rows)
+	t.list.SetRows(rows)
+}
+
+func detailKey(section int, id string) string { return strconv.Itoa(section) + "|" + id }
+
+// syncSelection points the detail pane at the list's selected item and
+// requests its detail when it is neither cached nor on the way.
+func (t *tab) syncSelection() tea.Cmd {
+	r, ok := t.list.Selected()
+	if !ok {
+		t.sel = ""
+		t.focusDetail = false
+		t.refreshPager()
+		return nil
+	}
+	key := detailKey(t.section, r.ID)
+	if key != t.sel {
+		t.sel = key
+		delete(t.failed, key)
+	}
+	cmd := t.ensureDetail(key, t.section, r.ID)
+	t.refreshPager()
+	return cmd
+}
+
+// ensureDetail starts loading the detail for (section, id) unless it is known.
+func (t *tab) ensureDetail(key string, section int, id string) tea.Cmd {
+	if _, ok := t.content[key]; ok || t.failed[key] {
+		return nil
+	}
+	if _, ok := t.inflight[key]; ok {
+		return nil
+	}
+	if raw, ok := t.commitRaw[id]; ok && section == secCommits {
+		t.content[key] = diffLines(raw)
+		return nil
+	}
+	work := t.detailWork(section, id)
+	if work == nil {
+		return nil
+	}
+	t.tok++
+	tok := t.tok
+	ctx, cancel := context.WithTimeout(context.Background(), kit.QueryTimeout)
+	t.inflight[key] = request{tok: tok, cancel: cancel}
+	return func() tea.Msg {
+		m := work(ctx)
+		m.key, m.tok = key, tok
+		return m
+	}
+}
+
+func (t *tab) onDetail(m detailMsg) tea.Cmd {
+	req, ok := t.inflight[m.key]
+	if !ok || req.tok != m.tok {
+		return nil // cancelled or superseded
+	}
+	req.cancel()
+	delete(t.inflight, m.key)
+	if m.err != nil {
+		t.failed[m.key] = true
+		if m.key == t.sel {
+			t.refreshPager()
+		}
+		return kit.StatusErrCmd(actionErr(m.err))
+	}
+	if m.hash != "" {
+		t.commitRaw[m.hash] = m.raw
+	}
+	t.content[m.key] = m.lines
+	if m.key == t.sel {
+		t.refreshPager()
+	}
+	return nil
+}
+
+// onAction reports an action's result. A branch change goes through
+// BranchChangedMsg, which the root hands back to this tab to reload; other
+// successes reload directly.
+func (t *tab) onAction(m actionDoneMsg) tea.Cmd {
+	if m.err != nil {
+		return kit.StatusErrCmd(m.err)
+	}
+	cmds := []tea.Cmd{kit.StatusCmd(m.text)}
+	switch {
+	case m.branchChanged:
+		cmds = append(cmds, func() tea.Msg { return kit.BranchChangedMsg{} })
+	case m.refresh:
+		cmds = append(cmds, t.load())
+	}
+	return tea.Batch(cmds...)
+}

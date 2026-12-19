@@ -17,6 +17,7 @@ import (
 	"github.com/hillfolk/asciicat/internal/gitinfo"
 	"github.com/hillfolk/asciicat/internal/ui"
 	"github.com/hillfolk/asciicat/internal/ui/actions"
+	"github.com/hillfolk/asciicat/internal/ui/code"
 	"github.com/hillfolk/asciicat/internal/ui/issues"
 	"github.com/hillfolk/asciicat/internal/ui/kit"
 	"github.com/hillfolk/asciicat/internal/ui/prs"
@@ -87,7 +88,7 @@ func runApp(cmd *cobra.Command, _ []string) error {
 		Interactive: kit.Interactive,
 		Edit:        kit.Edit,
 	}
-	tabs := []kit.Tab{placeholderTab("코드"), issues.New(deps), prs.New(deps), actions.New(deps)}
+	tabs := []kit.Tab{code.New(deps), issues.New(deps), prs.New(deps), actions.New(deps)}
 	_, err = tea.NewProgram(ui.New(deps, tabs), tea.WithAltScreen()).Run()
 	return err
 }
@@ -101,19 +102,6 @@ func firstLine(err error) string {
 	line, _, _ := strings.Cut(err.Error(), "\n")
 	return line
 }
-
-// placeholderTab is an empty tab that only draws its name; tasks 10-13 replace
-// the four instances one at a time.
-type placeholderTab string
-
-func (p placeholderTab) Name() string                      { return string(p) }
-func (p placeholderTab) Activate() tea.Cmd                 { return nil }
-func (p placeholderTab) Deactivate()                       {}
-func (p placeholderTab) Update(tea.Msg) (kit.Tab, tea.Cmd) { return p, nil }
-func (p placeholderTab) View(int, int) string              { return string(p) }
-func (p placeholderTab) Hints() []kit.Hint                 { return nil }
-func (p placeholderTab) Loading() bool                     { return false }
-func (p placeholderTab) CapturesInput() bool               { return false }
 
 func Execute() {
 	if err := rootCmd.Execute(); err != nil {
