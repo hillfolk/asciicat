@@ -15,6 +15,10 @@ func reply(out string) *cmdrun.Fake {
 	return &cmdrun.Fake{Reply: func([]string) ([]byte, error) { return []byte(out), nil }}
 }
 
+var failErr = &cmdrun.Error{Name: "gh", ExitCode: 1, Stderr: "nope"}
+
+var failing = &cmdrun.Fake{Reply: func([]string) ([]byte, error) { return nil, failErr }}
+
 func TestRepoDecodes(t *testing.T) {
 	f := reply(`{"nameWithOwner":"o/r","defaultBranchRef":{"name":"main"},"mergeCommitAllowed":false,"squashMergeAllowed":true,"rebaseMergeAllowed":true}`)
 	c := &Client{R: f}

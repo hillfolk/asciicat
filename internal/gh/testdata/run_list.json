@@ -1,0 +1,24 @@
+[
+  {
+    "conclusion": "success",
+    "createdAt": "2026-12-19T12:42:13Z",
+    "databaseId": 50488711907,
+    "displayTitle": "Dependabot PR Triage Scheduler",
+    "event": "schedule",
+    "headBranch": "trunk",
+    "number": 2888,
+    "status": "completed",
+    "workflowName": "Dependabot PR Triage Scheduler"
+  },
+  {
+    "conclusion": "success",
+    "createdAt": "2026-12-19T12:17:33Z",
+    "databaseId": 50486351744,
+    "displayTitle": "Dependabot PR Triage Scheduler",
+    "event": "schedule",
+    "headBranch": "trunk",
+    "number": 2887,
+    "status": "completed",
+    "workflowName": "Dependabot PR Triage Scheduler"
+  }
+]

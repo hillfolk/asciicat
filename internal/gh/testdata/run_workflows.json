@@ -1,0 +1,20 @@
+[
+  {
+    "id": 354871894,
+    "name": "Acceptance Tests",
+    "path": ".github/workflows/acceptance.yml",
+    "state": "active"
+  },
+  {
+    "id": 319663245,
+    "name": "Agentic Maintenance",
+    "path": ".github/workflows/agentics-maintenance.yml",
+    "state": "active"
+  },
+  {
+    "id": 448630653,
+    "name": "Auto-merge Bug Fixer PRs",
+    "path": ".github/workflows/auto-merge-bug-fixer.yml",
+    "state": "active"
+  }
+]
