@@ -1,0 +1,167 @@
+package kit
+
+import (
+	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+)
+
+// Row is one list entry. Mark is the right-aligned status glyph.
+type Row struct{ ID, Text, Mark string }
+
+// List is a scrollable, filterable single-column list.
+type List struct {
+	rows      []Row
+	visible   []Row
+	cursor    int
+	offset    int
+	filter    string
+	filtering bool
+}
+
+// SetRows replaces the rows, keeping the cursor on the same ID when it still exists.
+func (l *List) SetRows(rows []Row) {
+	var id string
+	if r, ok := l.Selected(); ok {
+		id = r.ID
+	}
+	l.rows = rows
+	l.refilter()
+	l.cursor = 0
+	for i, r := range l.visible {
+		if r.ID == id && id != "" {
+			l.cursor = i
+			break
+		}
+	}
+	l.offset = 0
+}
+
+func (l *List) refilter() {
+	if l.filter == "" {
+		l.visible = l.rows
+		return
+	}
+	needle := strings.ToLower(l.filter)
+	l.visible = l.visible[:0:0]
+	for _, r := range l.rows {
+		if strings.Contains(strings.ToLower(r.Text), needle) {
+			l.visible = append(l.visible, r)
+		}
+	}
+}
+
+// Selected returns the row under the cursor.
+func (l *List) Selected() (Row, bool) {
+	if l.cursor < 0 || l.cursor >= len(l.visible) {
+		return Row{}, false
+	}
+	return l.visible[l.cursor], true
+}
+
+// Filtering reports whether the user is typing a filter.
+func (l *List) Filtering() bool { return l.filtering }
+
+// Update handles j/k/up/down/g/G, "/" to filter and esc to clear it.
+func (l *List) Update(msg tea.KeyMsg) (handled bool) {
+	if l.filtering {
+		return l.updateFilter(msg)
+	}
+	switch msg.String() {
+	case "j", "down":
+		l.move(1)
+	case "k", "up":
+		l.move(-1)
+	case "g":
+		l.cursor = 0
+	case "G":
+		l.cursor = max(len(l.visible)-1, 0)
+	case "/":
+		l.filtering = true
+	case "esc":
+		if l.filter == "" {
+			return false
+		}
+		l.setFilter("")
+	default:
+		return false
+	}
+	return true
+}
+
+func (l *List) updateFilter(msg tea.KeyMsg) bool {
+	switch msg.Type {
+	case tea.KeyEsc:
+		l.filtering = false
+		l.setFilter("")
+	case tea.KeyEnter:
+		l.filtering = false
+	case tea.KeyBackspace:
+		if r := []rune(l.filter); len(r) > 0 {
+			l.setFilter(string(r[:len(r)-1]))
+		}
+	case tea.KeySpace:
+		l.setFilter(l.filter + " ")
+	case tea.KeyRunes:
+		l.setFilter(l.filter + string(msg.Runes))
+	}
+	return true
+}
+
+func (l *List) setFilter(f string) {
+	l.filter = f
+	l.refilter()
+	l.cursor, l.offset = 0, 0
+}
+
+func (l *List) move(d int) {
+	l.cursor = min(max(l.cursor+d, 0), max(len(l.visible)-1, 0))
+}
+
+// View renders exactly h lines, each at most w columns. Zero size gives "".
+func (l *List) View(title string, w, h int, focused bool, empty string) string {
+	if w <= 0 || h <= 0 {
+		return ""
+	}
+	head := StyleTitle.Render(title)
+	if l.filtering || l.filter != "" {
+		head += " /" + l.filter
+		if l.filtering {
+			head += "_"
+		}
+	}
+	lines := []string{head}
+	body := h - 1
+	if len(l.visible) == 0 {
+		lines = append(lines, StyleDim.Render(empty))
+	} else if body > 0 {
+		l.offset = min(max(l.offset, l.cursor-body+1), l.cursor)
+		for i := l.offset; i < len(l.visible) && i < l.offset+body; i++ {
+			lines = append(lines, l.renderRow(l.visible[i], w, i == l.cursor, focused))
+		}
+	}
+	out := make([]string, h)
+	for i := range out {
+		if i < len(lines) {
+			out[i] = Truncate(lines[i], w)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+func (l *List) renderRow(r Row, w int, selected, focused bool) string {
+	mark := ""
+	if r.Mark != "" {
+		mark = " " + r.Mark
+	}
+	text := Truncate(r.Text, max(w-lipgloss.Width(mark), 0))
+	line := PadRight(text, w-lipgloss.Width(mark)) + mark
+	switch {
+	case selected && focused:
+		return StyleSelected.Render(line)
+	case selected:
+		return StyleTitle.Render(line)
+	}
+	return line
+}
