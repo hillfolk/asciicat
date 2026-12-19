@@ -168,7 +168,11 @@ func (t *tab) View(w, h int) string {
 }
 
 func (t *tab) listLines(w, h int) []string {
-	title := fmt.Sprintf("%s (%d)", sectionNames[t.section], t.total)
+	count := strconv.Itoa(t.total)
+	if t.truncated() {
+		count += "+"
+	}
+	title := fmt.Sprintf("%s (%s)", sectionNames[t.section], count)
 	if t.Loading() {
 		title += " …"
 	}
@@ -177,6 +181,20 @@ func (t *tab) listLines(w, h int) []string {
 		empty = "불러오는 중…"
 	}
 	return strings.Split(t.list.View(title, w, h, !t.focusDetail, empty), "\n")
+}
+
+// truncated reports that the current section holds more entries than the
+// list shows.
+func (t *tab) truncated() bool {
+	switch t.section {
+	case secChanged:
+		return t.info.StatusTruncated
+	case secCommits:
+		return t.info.CommitsTruncated
+	case secFiles:
+		return t.info.TrackedTruncated
+	}
+	return false
 }
 
 func (t *tab) detailLines(w, h int) []string {

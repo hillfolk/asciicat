@@ -30,6 +30,10 @@ const (
 	numSections
 )
 
+// gatherOptions are the code tab's limits: more commits than the default and
+// no language walk or worktree list, which the tab does not show.
+var gatherOptions = gitinfo.Options{MaxCommits: 50, MaxStatus: 50, MaxTracked: 2000, SkipLangs: true, SkipWorktrees: true}
+
 // branchLogCount is how many recent commits the branch detail shows.
 const branchLogCount = 10
 
@@ -95,8 +99,10 @@ type tab struct {
 // New builds the code tab.
 func New(d kit.Deps) kit.Tab {
 	return &tab{
-		d:         d,
-		gather:    gitinfo.Gather,
+		d: d,
+		gather: func(ctx context.Context, dir string) (*gitinfo.Info, error) {
+			return gitinfo.GatherWith(ctx, dir, gatherOptions)
+		},
 		inflight:  map[string]request{},
 		content:   map[string][]string{},
 		failed:    map[string]bool{},

@@ -47,8 +47,9 @@ func TestParseWorktrees_Bare(t *testing.T) {
 func TestParseStatus(t *testing.T) {
 	out := " M cmd/run.go\x00?? newfile.go\x00A  staged.go\x00R  new.go\x00old.go\x00" +
 		"?? 한글.txt\x00 M my file.txt\x00?? bad\nname.txt\x00"
-	st := parseStatus(out, 0)
+	st, trunc := parseStatus(out, 0)
 	require.Len(t, st, 7)
+	assert.False(t, trunc)
 	assert.Equal(t, FileStatus{Code: " M", Path: "cmd/run.go"}, st[0])
 	assert.Equal(t, FileStatus{Code: "??", Path: "newfile.go"}, st[1])
 	assert.Equal(t, FileStatus{Code: "R ", Path: "new.go", OldPath: "old.go"}, st[3])
@@ -61,8 +62,12 @@ func TestParseStatus(t *testing.T) {
 
 func TestParseStatus_Cap(t *testing.T) {
 	out := " M a\x00 M b\x00 M c\x00 M d\x00"
-	st := parseStatus(out, 2)
+	st, trunc := parseStatus(out, 2)
 	assert.Len(t, st, 2)
+	assert.True(t, trunc, "more records than the cap")
+	st, trunc = parseStatus(" M a\x00R  b\x00old\x00", 2)
+	assert.Len(t, st, 2)
+	assert.False(t, trunc, "exactly the cap is not truncated")
 }
 
 func TestParseLog(t *testing.T) {
@@ -84,16 +89,21 @@ func TestParseLog_SkipsMalformed(t *testing.T) {
 
 func TestParseTracked(t *testing.T) {
 	out := "cmd/run.go\x00한글.txt\x00my file.txt\x00bad\nname\x00"
-	got, unsafeSet := parseTracked(out, 0)
+	got, unsafeSet, trunc := parseTracked(out, 0)
+	assert.False(t, trunc)
 	require.Len(t, got, 4)
 	assert.Equal(t, "한글.txt", got[1])
 	assert.Equal(t, "my file.txt", got[2])
 	assert.Len(t, unsafeSet, 1)
 	assert.True(t, unsafeSet[got[3]])
 
-	got, _ = parseTracked("a\x00b\x00c\x00d\x00", 2)
+	got, _, trunc = parseTracked("a\x00b\x00c\x00d\x00", 2)
 	assert.Len(t, got, 2)
-	got, _ = parseTracked("", 0)
+	assert.True(t, trunc)
+	got, _, trunc = parseTracked("a\x00b\x00", 2)
+	assert.Len(t, got, 2)
+	assert.False(t, trunc)
+	got, _, _ = parseTracked("", 0)
 	assert.Empty(t, got)
 }
 

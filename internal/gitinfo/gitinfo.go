@@ -29,6 +29,11 @@ type Info struct {
 	Commits   []Commit
 	Langs     []LangStat
 	Tracked   []string // repo-relative tracked file paths (git ls-files), capped
+	// StatusTruncated, CommitsTruncated and TrackedTruncated report that the
+	// repository holds more entries than Status, Commits and Tracked show.
+	StatusTruncated  bool
+	CommitsTruncated bool
+	TrackedTruncated bool
 	// UnsafeTracked holds the Tracked entries whose real name differs from the
 	// sanitized one; they must not be opened.
 	UnsafeTracked map[string]bool
@@ -90,10 +95,29 @@ var skipDirs = map[string]bool{
 	"bin": true, ".idea": true, ".vscode": true, "build": true, "target": true,
 }
 
-// Gather collects a snapshot for dir. It never returns a nil *Info: on a fatal
-// problem (dir is not inside a git repo) the returned Info has Err set and the
-// returned error mirrors it, so callers may render partial data.
+// Options bounds what GatherWith collects. A cap of 0 means unlimited.
+type Options struct {
+	MaxCommits, MaxStatus, MaxTracked int
+	SkipLangs                         bool // do not walk the tree counting lines per language
+	SkipWorktrees                     bool // do not run `git worktree list`
+}
+
+// DefaultOptions are the limits Gather uses.
+func DefaultOptions() Options {
+	return Options{MaxCommits: defaultMaxCommits, MaxStatus: defaultMaxStatus, MaxTracked: defaultMaxTracked}
+}
+
+// Gather collects a snapshot for dir with DefaultOptions. It never returns a
+// nil *Info: on a fatal problem (dir is not inside a git repo) the returned
+// Info has Err set and the returned error mirrors it, so callers may render
+// partial data.
 func Gather(ctx context.Context, dir string) (*Info, error) {
+	return GatherWith(ctx, dir, DefaultOptions())
+}
+
+// GatherWith is Gather with explicit limits. Each capped list reads one
+// record more than its cap so the matching *Truncated flag is exact.
+func GatherWith(ctx context.Context, dir string, opt Options) (*Info, error) {
 	info := &Info{}
 
 	root, err := git(ctx, dir, "rev-parse", "--show-toplevel")
@@ -109,31 +133,44 @@ func Gather(ctx context.Context, dir string) (*Info, error) {
 	if head, err := git(ctx, dir, "rev-parse", "--short", "HEAD"); err == nil {
 		info.Head = strings.TrimSpace(head)
 	}
-	if out, err := git(ctx, dir, "worktree", "list", "--porcelain"); err == nil {
-		info.Worktrees = parseWorktrees(out, info.Root)
+	if !opt.SkipWorktrees {
+		if out, err := git(ctx, dir, "worktree", "list", "--porcelain"); err == nil {
+			info.Worktrees = parseWorktrees(out, info.Root)
+		}
 	}
 	if out, err := git(ctx, dir, "status", "--porcelain=v1", "-z"); err == nil {
-		info.Status = parseStatus(out, defaultMaxStatus)
+		info.Status, info.StatusTruncated = parseStatus(out, opt.MaxStatus)
 	}
-	if out, err := git(ctx, dir, "log", "-n", strconv.Itoa(defaultMaxCommits),
-		"--pretty="+logFormat); err == nil {
+	logArgs := []string{"log", "--pretty=" + logFormat}
+	if opt.MaxCommits > 0 {
+		logArgs = append(logArgs, "-n", strconv.Itoa(opt.MaxCommits+1))
+	}
+	if out, err := git(ctx, dir, logArgs...); err == nil {
 		info.Commits = parseLog(out)
+		if opt.MaxCommits > 0 && len(info.Commits) > opt.MaxCommits {
+			info.Commits, info.CommitsTruncated = info.Commits[:opt.MaxCommits], true
+		}
 	}
 	if out, err := git(ctx, dir, "ls-files", "-z"); err == nil {
-		info.Tracked, info.UnsafeTracked = parseTracked(out, defaultMaxTracked)
+		info.Tracked, info.UnsafeTracked, info.TrackedTruncated = parseTracked(out, opt.MaxTracked)
 	}
-	info.Langs = walkLangs(ctx, info.Root, defaultMaxFiles, defaultMaxLangs)
+	if !opt.SkipLangs {
+		info.Langs = walkLangs(ctx, info.Root, defaultMaxFiles, defaultMaxLangs)
+	}
 
 	return info, nil
 }
 
 // parseTracked splits `git ls-files -z` output into sanitized paths, capped at
-// max (0 means unlimited). The set holds the sanitized paths whose real name
-// held control characters.
-func parseTracked(out string, max int) (paths []string, unsafe map[string]bool) {
+// max (0 means unlimited); truncated reports that more paths followed. The set
+// holds the sanitized paths whose real name held control characters.
+func parseTracked(out string, max int) (paths []string, unsafe map[string]bool, truncated bool) {
 	for _, p := range strings.Split(out, "\x00") {
 		if p == "" {
 			continue
+		}
+		if max > 0 && len(paths) >= max {
+			return paths, unsafe, true
 		}
 		clean := safe.CleanLine(p)
 		if clean != p {
@@ -143,11 +180,8 @@ func parseTracked(out string, max int) (paths []string, unsafe map[string]bool) 
 			unsafe[clean] = true
 		}
 		paths = append(paths, clean)
-		if max > 0 && len(paths) >= max {
-			break
-		}
 	}
-	return paths, unsafe
+	return paths, unsafe, false
 }
 
 // readOnlyPrefix hardens read-only git calls: no fsmonitor daemon is started
@@ -205,14 +239,17 @@ func parseWorktrees(out, currentRoot string) []Worktree {
 
 // parseStatus parses `git status --porcelain=v1 -z` output: NUL-terminated
 // "XY path" records, where a rename or copy is followed by one more NUL field
-// holding the old path. The result is capped at max entries (0 means unlimited).
-func parseStatus(out string, max int) []FileStatus {
-	var res []FileStatus
+// holding the old path. The result is capped at max entries (0 means
+// unlimited); truncated reports that more records followed.
+func parseStatus(out string, max int) (res []FileStatus, truncated bool) {
 	fields := strings.Split(out, "\x00")
 	for i := 0; i < len(fields); i++ {
 		rec := fields[i]
 		if len(rec) < 4 {
 			continue
+		}
+		if max > 0 && len(res) >= max {
+			return res, true
 		}
 		fs := FileStatus{Code: rec[:2]}
 		raw := rec[3:]
@@ -225,11 +262,8 @@ func parseStatus(out string, max int) []FileStatus {
 			fs.Unsafe = fs.Unsafe || fs.OldPath != old
 		}
 		res = append(res, fs)
-		if max > 0 && len(res) >= max {
-			break
-		}
 	}
-	return res
+	return res, false
 }
 
 // parseLog parses the unit-separated log format emitted by Gather.
