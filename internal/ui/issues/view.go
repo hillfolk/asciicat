@@ -65,11 +65,11 @@ func (t *tab) View(w, h int) string {
 func (t *tab) listLines(w, h int) []string {
 	title := "이슈 · " + filterNames[t.filter]
 	if t.Loading() {
-		title += " …"
+		title += " " + kit.Spinner()
 	}
 	empty := "이슈 없음"
 	if t.cancelList != nil {
-		empty = "불러오는 중…"
+		empty = kit.LoadingText()
 	}
 	return strings.Split(t.list.View(title, w, h, !t.focusDetail, empty), "\n")
 }
@@ -92,9 +92,9 @@ func (t *tab) detailLines(w, h int) []string {
 	}
 	body, comments := " 본문 ", " 코멘트"+countSuffix(is, ok)+" "
 	if t.sub == subBody {
-		body = kit.StyleSelected.Render(body)
+		body, comments = kit.StyleTabActive.Render(body), kit.StyleTab.Render(comments)
 	} else {
-		comments = kit.StyleSelected.Render(comments)
+		body, comments = kit.StyleTab.Render(body), kit.StyleTabActive.Render(comments)
 	}
 	lines := []string{
 		kit.StyleTitle.Render("#" + strconv.Itoa(is.Number) + " " + string(is.Title)),

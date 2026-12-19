@@ -212,7 +212,11 @@ func TestSectionsCycle(t *testing.T) {
 	e.press(t, "l")
 	assert.Contains(t, e.view(120, 20), "파일 (3)")
 	e.press(t, "l")
+	assert.Contains(t, e.view(120, 20), "그래프 (")
+	e.press(t, "l")
 	assert.Contains(t, e.view(120, 20), "브랜치 (4)")
+	e.press(t, "h")
+	assert.Contains(t, e.view(120, 20), "그래프 (")
 	e.press(t, "h")
 	assert.Contains(t, e.view(120, 20), "파일 (3)")
 	// h/l also switch the section while the detail has focus

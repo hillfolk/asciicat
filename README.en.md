@@ -59,7 +59,7 @@ asciicat
 
 ## Keys per tab
 
-**Code** - `h`/`l` switch the left list between branches, changed files, commits and files.
+**Code** - `h`/`l` switch the left list between branches, changed files, commits, files and the graph. The graph draws the latest 200 commits of every branch as connected lanes (one color per lane); selecting a line opens that commit. Set `NO_COLOR` to turn colors off.
 
 | Key | Action | Confirms |
 |---|---|---|

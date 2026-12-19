@@ -14,9 +14,9 @@ import (
 	"github.com/hillfolk/asciicat/internal/ui/kit"
 )
 
-var sectionNames = [numSections]string{"브랜치", "변경 파일", "커밋", "파일"}
+var sectionNames = [numSections]string{"브랜치", "변경 파일", "커밋", "파일", "그래프"}
 
-var emptyTexts = [numSections]string{"브랜치 없음", "변경 없음", "커밋 없음", "파일 없음"}
+var emptyTexts = [numSections]string{"브랜치 없음", "변경 없음", "커밋 없음", "파일 없음", "커밋 없음"}
 
 const untrackedCode = "??"
 
@@ -48,6 +48,8 @@ func (t *tab) rows() []kit.Row {
 		for _, c := range t.info.Commits {
 			rows = append(rows, kit.Row{ID: c.Hash, Text: c.Hash + " " + c.Subject, Mark: c.When})
 		}
+	case secGraph:
+		rows = graphRows(t.graph)
 	default:
 		for _, p := range t.info.Tracked {
 			rows = append(rows, kit.Row{ID: p, Text: p})
@@ -89,6 +91,13 @@ func (t *tab) detailWork(section int, id string) func(ctx context.Context) detai
 			diff, err := git.Diff(ctx, path)
 			return detailMsg{lines: diffLines(diff), err: err}
 		}
+	case secGraph:
+		if strings.HasPrefix(id, connectorPrefix) {
+			return func(context.Context) detailMsg {
+				return detailMsg{lines: []string{kit.StyleDim.Render("(브랜치를 잇는 선입니다)")}}
+			}
+		}
+		fallthrough
 	case secCommits:
 		return func(ctx context.Context) detailMsg {
 			raw, err := git.Show(ctx, id)
@@ -113,7 +122,7 @@ func logLines(cs []gitinfo.Commit) []string {
 	}
 	lines := make([]string, len(cs))
 	for i, c := range cs {
-		lines[i] = fmt.Sprintf("%s %s  %s", kit.StyleTitle.Render(c.Hash), c.Subject, kit.StyleDim.Render(c.When))
+		lines[i] = fmt.Sprintf("%s %s  %s", kit.StyleHash.Render(c.Hash), c.Subject, kit.StyleDim.Render(c.When))
 	}
 	return lines
 }
@@ -139,7 +148,7 @@ func readFileMsg(root, rel string) detailMsg {
 	gutter := max(len(strconv.Itoa(len(lines))), 3)
 	out := make([]string, len(lines), len(lines)+1)
 	for i, ln := range lines {
-		out[i] = kit.StyleDim.Render(fmt.Sprintf("%*d ", gutter, i+1)) + ln
+		out[i] = kit.StyleNumber.Render(fmt.Sprintf("%*d ", gutter, i+1)) + ln
 	}
 	if truncated {
 		out = append(out, kit.StyleDim.Render("… 잘림"))
@@ -174,11 +183,11 @@ func (t *tab) listLines(w, h int) []string {
 	}
 	title := fmt.Sprintf("%s (%s)", sectionNames[t.section], count)
 	if t.Loading() {
-		title += " …"
+		title += " " + kit.Spinner()
 	}
 	empty := emptyTexts[t.section]
 	if t.cancelLoad != nil {
-		empty = "불러오는 중…"
+		empty = kit.LoadingText()
 	}
 	return strings.Split(t.list.View(title, w, h, !t.focusDetail, empty), "\n")
 }

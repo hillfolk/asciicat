@@ -1,4 +1,4 @@
-// Package code is the code tab: the local git state as four list sections
+// Package code is the code tab: the local git state as five list sections
 // (branches, changed files, commits, tracked files) with a detail pane, and
 // switch, pull and push actions. It follows the PR tab: every git call and
 // file read runs in a tea.Cmd, detail results are keyed by section and item
@@ -27,6 +27,7 @@ const (
 	secChanged
 	secCommits
 	secFiles
+	secGraph
 	numSections
 )
 
@@ -86,6 +87,10 @@ type tab struct {
 	branches []gitinfo.Branch
 	info     gitinfo.Info
 
+	graph        []gitinfo.GraphLine
+	graphLoaded  bool
+	graphPending bool
+
 	tok       int
 	inflight  map[string]request
 	content   map[string][]string  // rendered detail lines; dropped on every reload
@@ -114,7 +119,9 @@ func (t *tab) Name() string { return tabName }
 
 func (t *tab) Deactivate() {}
 
-func (t *tab) Loading() bool { return t.cancelLoad != nil || len(t.inflight) > 0 || t.preparing }
+func (t *tab) Loading() bool {
+	return t.cancelLoad != nil || len(t.inflight) > 0 || t.preparing || t.graphPending
+}
 
 // CapturesInput is true while the user types a "/" filter.
 func (t *tab) CapturesInput() bool { return t.list.Filtering() }
@@ -144,6 +151,8 @@ func (t *tab) Update(msg tea.Msg) (kit.Tab, tea.Cmd) {
 		return t, t.onBranches(msg)
 	case infoMsg:
 		return t, t.onInfo(msg)
+	case graphMsg:
+		return t, t.onGraph(msg)
 	case detailMsg:
 		return t, t.onDetail(msg)
 	case actionDoneMsg:
@@ -279,7 +288,11 @@ func (t *tab) setSection(s int) tea.Cmd {
 	t.section = s
 	t.list = kit.List{}
 	t.rebuild()
-	return t.syncSelection()
+	cmd := t.syncSelection()
+	if s == secGraph && !t.graphLoaded {
+		return tea.Batch(cmd, t.loadGraph())
+	}
+	return cmd
 }
 
 // load drops every detail cache that can go stale, cancels what is in flight
@@ -292,12 +305,18 @@ func (t *tab) load() tea.Cmd {
 	t.inflight = map[string]request{}
 	t.content = map[string][]string{}
 	t.failed = map[string]bool{}
+	t.graphLoaded = false
 
 	gen, ops, gather, root := t.loadGen, t.d.Git, t.gather, t.d.Root
 	t.pending = 2
 	ctx, cancel := context.WithTimeout(context.Background(), kit.QueryTimeout)
 	t.cancelLoad = cancel
+	var graph tea.Cmd
+	if t.section == secGraph {
+		graph = t.loadGraph()
+	}
 	return tea.Batch(
+		graph,
 		func() tea.Msg {
 			bs, err := ops.Branches(ctx)
 			return branchesMsg{gen: gen, branches: bs, err: err}
@@ -400,7 +419,7 @@ func (t *tab) ensureDetail(key string, section int, id string) tea.Cmd {
 	if _, ok := t.inflight[key]; ok {
 		return nil
 	}
-	if raw, ok := t.commitRaw[id]; ok && section == secCommits {
+	if raw, ok := t.commitRaw[id]; ok && (section == secCommits || section == secGraph) {
 		t.content[key] = diffLines(raw)
 		return nil
 	}

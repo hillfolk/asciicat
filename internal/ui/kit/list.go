@@ -13,6 +13,10 @@ import (
 type Row struct {
 	ID, Text, Mark string
 	Dim            bool
+	// Styled, when set, is drawn instead of Text on a row that is neither
+	// selected nor dim. It must have the same display width as Text; filtering
+	// and selection always use Text.
+	Styled string
 }
 
 // List is a scrollable, filterable single-column list.
@@ -259,10 +263,11 @@ func (l *List) View(title string, w, h int, focused bool, empty string) string {
 	}
 	head := StyleTitle.Render(title)
 	if l.filtering || l.filter != "" {
-		head += " /" + l.filter
+		f := " /" + l.filter
 		if l.filtering {
-			head += "_"
+			f += "_"
 		}
+		head += StyleFilter.Render(f)
 	}
 	lines := []string{head}
 	body := h - 1
@@ -307,5 +312,16 @@ func (l *List) renderRow(r Row, w int, selected, focused bool) string {
 	case r.Dim:
 		return StyleDim.Render(line)
 	}
-	return line
+	// Unselected rows carry no background, so the parts can be colored separately.
+	body := PadRight(text, room-lipgloss.Width(mark))
+	if r.Styled != "" {
+		body = PadRight(Truncate(r.Styled, max(room-lipgloss.Width(mark), 0)), room-lipgloss.Width(mark))
+	}
+	if prefix == markPrefix {
+		prefix = StyleMark.Render(prefix)
+	}
+	if mark != "" {
+		mark = " " + ColorGlyph(r.Mark)
+	}
+	return Truncate(prefix+body+mark, w)
 }

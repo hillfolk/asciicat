@@ -96,11 +96,11 @@ func (t *tab) View(w, h int) string {
 func (t *tab) listLines(w, h int) []string {
 	title := "실행 · " + filterNames[t.filter]
 	if t.Loading() {
-		title += " …"
+		title += " " + kit.Spinner()
 	}
 	empty := "실행 없음"
 	if t.cancelList != nil {
-		empty = "불러오는 중…"
+		empty = kit.LoadingText()
 	}
 	return strings.Split(t.list.View(title, w, h, t.level == lvlRuns, empty), "\n")
 }
@@ -134,7 +134,7 @@ func (t *tab) jobLines(avail int) []string {
 	case !loaded && t.jobsFailed[t.sel]:
 		return []string{"불러오지 못했습니다. r 로 다시 시도합니다."}
 	case !loaded:
-		return []string{"불러오는 중…"}
+		return []string{kit.LoadingText()}
 	case len(js) == 0:
 		return []string{"(잡 없음)"}
 	}
@@ -145,6 +145,8 @@ func (t *tab) jobLines(avail int) []string {
 		line := runMark(js[i].Status, js[i].Conclusion) + " " + string(js[i].Name)
 		if i == cur && t.level == lvlJobs {
 			line = kit.StyleSelected.Render(line)
+		} else {
+			line = kit.ColorGlyph(line)
 		}
 		out = append(out, line)
 	}

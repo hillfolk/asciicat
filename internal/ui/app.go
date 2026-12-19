@@ -75,6 +75,8 @@ type Model struct {
 	succGen       int
 	ciFailed      bool
 
+	spinning bool // a spinner tick is scheduled
+
 	confirm *kit.Confirm
 	overlay overlayKind
 	pager   *kit.Pager
@@ -124,8 +126,45 @@ func (m Model) loadCI(branch string) tea.Cmd {
 	}
 }
 
-// Update implements tea.Model.
+// spinTickMsg advances the loading spinner.
+type spinTickMsg struct{}
+
+func spinTick() tea.Cmd {
+	return tea.Tick(kit.SpinnerInterval, func(time.Time) tea.Msg { return spinTickMsg{} })
+}
+
+// anyLoading reports whether any tab is waiting for data.
+func (m Model) anyLoading() bool {
+	for _, t := range m.tabs {
+		if t.Loading() {
+			return true
+		}
+	}
+	return false
+}
+
+// Update implements tea.Model. It wraps update to keep one spinner tick chain
+// alive exactly while some tab is loading: the tick is what redraws the screen
+// between results.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if _, ok := msg.(spinTickMsg); ok {
+		if !m.anyLoading() {
+			m.spinning = false
+			return m, nil
+		}
+		kit.AdvanceSpinner()
+		return m, spinTick()
+	}
+	next, cmd := m.update(msg)
+	nm, ok := next.(Model)
+	if !ok || nm.spinning || !nm.anyLoading() {
+		return next, cmd
+	}
+	nm.spinning = true
+	return nm, tea.Batch(cmd, spinTick())
+}
+
+func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmds []tea.Cmd
 	if k, ok := msg.(tea.KeyMsg); ok {
 		return m.updateKey(k)
@@ -349,16 +388,17 @@ func (m Model) View() string {
 	lines = append(lines, m.statusLine(), m.hintLine())
 
 	if showCat {
-		cat := kit.Cat(kit.PickMood(kit.MoodInput{
+		mood := kit.PickMood(kit.MoodInput{
 			Err:           m.statusErr,
 			Loading:       len(m.tabs) > 0 && m.tabs[m.active].Loading(),
 			JustSucceeded: m.justSucceeded,
 			CIFailed:      m.ciFailed,
-		}))
+		})
+		cat := kit.Cat(mood)
 		// The cat sits at the right edge of the three top rows; the text on
 		// those rows is shortened to make room.
 		for i := range cat {
-			lines[i] = kit.PadRight(kit.Truncate(lines[i], leftW), leftW) + " " + cat[i]
+			lines[i] = kit.PadRight(kit.Truncate(lines[i], leftW), leftW) + " " + kit.CatStyle(mood).Render(cat[i])
 		}
 	}
 	lines = lines[:min(len(lines), h)]
@@ -369,13 +409,19 @@ func (m Model) View() string {
 }
 
 func (m Model) headerLine() string {
-	s := kit.StyleTitle.Render("asciicat") + "  " + string(m.deps.Repo.NameWithOwner)
+	s := kit.StyleBrand.Render(" asciicat ") + " " + kit.StyleRepo.Render(string(m.deps.Repo.NameWithOwner))
 	if m.headerReady {
-		s += "   " + m.branch
+		s += "   " + kit.StyleBranch.Render(m.branch)
 		if m.hasUpstream {
-			s += fmt.Sprintf(" ↑%d ↓%d", m.ahead, m.behind)
+			sync := fmt.Sprintf(" ↑%d ↓%d", m.ahead, m.behind)
+			if m.ahead > 0 || m.behind > 0 {
+				sync = kit.StyleWarn.Render(sync)
+			} else {
+				sync = kit.StyleDim.Render(sync)
+			}
+			s += sync
 		} else {
-			s += " upstream 없음"
+			s += kit.StyleWarn.Render(" upstream 없음")
 		}
 	}
 	return s
@@ -385,8 +431,13 @@ func (m Model) tabStrip() string {
 	cells := make([]string, len(m.tabs))
 	for i, t := range m.tabs {
 		c := fmt.Sprintf(" %d %s ", i+1, t.Name())
+		if t.Loading() {
+			c = fmt.Sprintf(" %d %s %s ", i+1, t.Name(), kit.SpinnerFrameText())
+		}
 		if i == m.active {
-			c = kit.StyleSelected.Render(c)
+			c = kit.StyleTabActive.Render(c)
+		} else {
+			c = kit.StyleTab.Render(c)
 		}
 		cells[i] = c
 	}
@@ -413,26 +464,26 @@ func (m Model) statusLine() string {
 	if m.statusErr {
 		return kit.StyleErr.Render(m.status)
 	}
-	return m.status
+	return kit.StyleInfo.Render(m.status)
 }
 
 func (m Model) hintLine() string {
 	var parts []string
 	switch {
 	case m.confirm != nil:
-		parts = []string{"y 실행", "enter 선택한 버튼", "n/esc 취소", "j/k 선택", "space 토글"}
+		parts = []string{kit.RenderHint("y", "실행"), kit.RenderHint("enter", "선택한 버튼"), kit.RenderHint("n/esc", "취소"), kit.RenderHint("j/k", "선택"), kit.RenderHint("space", "토글")}
 	case m.overlay != overlayNone:
-		parts = []string{"j/k 스크롤", "esc 닫기"}
+		parts = []string{kit.RenderHint("j/k", "스크롤"), kit.RenderHint("esc", "닫기")}
 	default:
 		if len(m.tabs) > 0 {
 			for _, h := range m.tabs[m.active].Hints() {
-				parts = append(parts, h.Key+" "+h.Label)
+				parts = append(parts, kit.RenderHint(h.Key, h.Label))
 			}
 		}
-		parts = append(parts, "? 도움말", "q 종료")
+		parts = append(parts, kit.RenderHint("?", "도움말"), kit.RenderHint("q", "종료"))
 		if m.fullErr != "" {
-			parts = append(parts, "e 오류")
+			parts = append(parts, kit.RenderHint("e", "오류"))
 		}
 	}
-	return kit.StyleDim.Render(strings.Join(parts, "  "))
+	return strings.Join(parts, "  ")
 }

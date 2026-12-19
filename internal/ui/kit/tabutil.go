@@ -48,7 +48,7 @@ func RenderSplit(w, h int, focusDetail bool, list, detail func(w, h int) []strin
 	right := FitLines(detail(sp.DetailW, h), sp.DetailW, h)
 	out := make([]string, h)
 	for i := range out {
-		out[i] = PadRight(left[i], lw) + StyleDim.Render("│") + right[i]
+		out[i] = PadRight(left[i], lw) + StyleDivider.Render("│") + right[i]
 	}
 	return strings.Join(out, "\n")
 }

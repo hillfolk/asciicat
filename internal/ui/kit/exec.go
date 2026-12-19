@@ -69,7 +69,7 @@ func ColorDiff(text string) []string {
 	for i, ln := range lines {
 		switch {
 		case strings.HasPrefix(ln, "diff "):
-			lines[i] = StyleTitle.Render(ln)
+			lines[i] = StyleDiffHead.Render(ln)
 		case strings.HasPrefix(ln, "@@"):
 			lines[i] = StyleHunk.Render(ln)
 		case strings.HasPrefix(ln, "+"):

@@ -92,7 +92,7 @@ func checksText(pr gh.PR) string {
 	}
 	lines := make([]string, len(pr.CheckRuns))
 	for i, c := range pr.CheckRuns {
-		lines[i] = checkLine(c)
+		lines[i] = kit.ColorGlyph(checkLine(c))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -158,11 +158,11 @@ func (t *tab) View(w, h int) string {
 func (t *tab) listLines(w, h int) []string {
 	title := "PR · " + filterNames[t.filter]
 	if t.Loading() {
-		title += " …"
+		title += " " + kit.Spinner()
 	}
 	empty := "PR 없음"
 	if t.cancelList != nil {
-		empty = "불러오는 중…"
+		empty = kit.LoadingText()
 	}
 	return strings.Split(t.list.View(title, w, h, !t.focusDetail, empty), "\n")
 }
@@ -184,7 +184,9 @@ func (t *tab) detailLines(w, h int) []string {
 	for i, n := range subNames {
 		label := " " + n + " "
 		if i == t.sub {
-			label = kit.StyleSelected.Render(label)
+			label = kit.StyleTabActive.Render(label)
+		} else {
+			label = kit.StyleTab.Render(label)
 		}
 		tabs[i] = label
 	}

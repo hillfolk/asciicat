@@ -193,3 +193,49 @@ func (o *Ops) Push(ctx context.Context, branch string, setUpstream bool) error {
 	}
 	return o.userRun(ctx, "push", "--set-upstream", "origin", branch)
 }
+
+// GraphLine is one line of the commit graph. Lines that only continue the
+// graph's edges have an empty Hash.
+type GraphLine struct {
+	Graph   string   // the edge drawing, e.g. "| * "
+	Hash    string   // abbreviated hash, "" on a connector line
+	Refs    []string // decorations such as "HEAD -> main", "origin/main", "tag: v1"
+	Subject string
+	When    string
+}
+
+const graphFormat = "%x1f%h%x1f%D%x1f%s%x1f%cr"
+
+// Graph returns up to n commits of every branch as a drawn graph, newest first.
+func (o *Ops) Graph(ctx context.Context, n int) ([]GraphLine, error) {
+	out, err := o.readOnly(ctx, "-c", "log.showSignature=false", "log", "--graph", "--all", "--date-order",
+		"--no-color", "-n", strconv.Itoa(n), "--pretty=format:"+graphFormat)
+	if err != nil {
+		return nil, err
+	}
+	return parseGraph(out), nil
+}
+
+// parseGraph parses `git log --graph` output in graphFormat; every field is sanitized.
+func parseGraph(out string) []GraphLine {
+	var lines []GraphLine
+	for _, raw := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
+		if raw == "" {
+			continue
+		}
+		f := strings.SplitN(raw, "\x1f", 5)
+		gl := GraphLine{Graph: safe.CleanLine(strings.TrimRight(f[0], " "))}
+		if len(f) == 5 {
+			gl.Hash = safe.CleanLine(f[1])
+			for _, r := range strings.Split(f[2], ", ") {
+				if r = safe.CleanLine(strings.TrimSpace(r)); r != "" {
+					gl.Refs = append(gl.Refs, r)
+				}
+			}
+			gl.Subject = safe.CleanLine(f[3])
+			gl.When = safe.CleanLine(f[4])
+		}
+		lines = append(lines, gl)
+	}
+	return lines
+}
