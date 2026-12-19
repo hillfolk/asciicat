@@ -40,6 +40,31 @@ func TestExecHonorsContext(t *testing.T) {
 	assert.Less(t, time.Since(start), 2*time.Second)
 }
 
+func TestExecTimeoutCause(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	_, err := Exec{}.Run(ctx, "sleep", "5")
+	require.Error(t, err)
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	var e *Error
+	require.ErrorAs(t, err, &e)
+	assert.Equal(t, "시간 초과", e.FirstLine())
+}
+
+func TestExecCancelCause(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		cancel()
+	}()
+	_, err := Exec{}.Run(ctx, "sleep", "5")
+	require.Error(t, err)
+	assert.ErrorIs(t, err, context.Canceled)
+	var e *Error
+	require.ErrorAs(t, err, &e)
+	assert.Equal(t, "취소됨", e.FirstLine())
+}
+
 func TestFakeRecordsCalls(t *testing.T) {
 	f := &Fake{}
 	_, _ = f.Run(context.Background(), "gh", "pr", "list")

@@ -27,7 +27,11 @@ type Error struct {
 	Args     []string
 	ExitCode int    // -1 when the process did not start or was killed
 	Stderr   string // already passed through safe.CleanText
+	Cause    error  // ctx.Err() when the context ended the command, else nil
 }
+
+// Unwrap returns Cause so errors.Is(err, context.DeadlineExceeded) works.
+func (e *Error) Unwrap() error { return e.Cause }
 
 // Error formats as "<name> <args[0]> <args[1]>: <FirstLine()>".
 func (e *Error) Error() string {
@@ -36,8 +40,15 @@ func (e *Error) Error() string {
 	return strings.Join(parts, " ") + ": " + e.FirstLine()
 }
 
-// FirstLine returns the first non-empty stderr line, or "exit <code>" if stderr is empty.
+// FirstLine returns "시간 초과" or "취소됨" when the context ended the command;
+// otherwise the first non-empty stderr line, or "exit <code>" if stderr is empty.
 func (e *Error) FirstLine() string {
+	switch {
+	case errors.Is(e.Cause, context.DeadlineExceeded):
+		return "시간 초과"
+	case errors.Is(e.Cause, context.Canceled):
+		return "취소됨"
+	}
 	for _, line := range strings.Split(e.Stderr, "\n") {
 		if line = strings.TrimSpace(line); line != "" {
 			return line
@@ -78,5 +89,6 @@ func (x Exec) Run(ctx context.Context, name string, args ...string) ([]byte, err
 	if strings.TrimSpace(e.Stderr) == "" && e.ExitCode == -1 {
 		e.Stderr = safe.CleanText(err.Error())
 	}
+	e.Cause = ctx.Err()
 	return stdout.Bytes(), e
 }
