@@ -47,7 +47,7 @@ asciicat
 | `1`-`4` | Code, Issues, PRs, Actions tab |
 | `tab` / `shift+tab` | Next / previous tab |
 | `j` `k` `up` `down` | Move (`g` / `G` for first / last) |
-| `enter` / `esc` | Open detail / back to list (`esc` also cancels a load in progress) |
+| `enter` / `esc` | Open detail / back to list. `esc` does one thing at a time, in this order: cancel a bulk run, back to the list, cancel a load, clear the filter |
 | `h` / `l` | Sub-view inside the detail (left-pane section on the Code tab; not in Actions) |
 | `/` | Filter the list by text (`esc` clears) |
 | `f` | Cycle the state filter (Issues, PRs, Actions) |
@@ -104,7 +104,7 @@ Select several items in the Issues, PRs or Actions list and run the same action 
 - Only selected rows that are currently visible (pass the filter) are acted on. Rows hidden by the filter are skipped and the confirmation says how many.
 - Items that do not apply (merging a PR that is not open, cancelling a run that is not in progress) are excluded and counted. With zero targets no dialog opens; the reason is shown instead.
 - A confirmation always appears, showing the count and the target numbers (up to 10).
-- Items run one at a time and a failure does not stop the rest. The status line then shows `N of N: A succeeded, B failed` (in Korean), and `e` shows the error per item. Succeeded items are deselected; failed ones stay selected. `esc` during a run skips items not yet started, and the summary may then end with `, 건너뜀 N` (skipped N).
+- Items run one at a time and a failure does not stop the rest. The status line then shows `N of N: A succeeded, B failed` (in Korean), and `e` shows the error per item. Succeeded items are deselected; failed ones stay selected. `esc` during a run lets the running item finish and skips items not yet started, and the summary may then end with `, 건너뜀 N` (skipped N).
 - While a bulk run is in progress, no other mutating action can start in that tab.
 
 ## Confirmation dialog
@@ -118,7 +118,7 @@ Actions that are hard to undo or affect others show a one-line description and a
 ## Safety
 
 - Terminal control characters in issue and PR text, comments, commit messages, branch names, file contents and CI logs are never interpreted; they are shown as visible text.
-- The read-only git calls that run in the background to refresh the screen use `core.fsmonitor=false` and `--no-optional-locks`, so repository config cannot run programs. `switch`, `pull` and `push` that you trigger run like plain git (hooks included).
+- The read-only git calls that run in the background to refresh the screen disable fsmonitor and optional locks (`core.fsmonitor=false`, `--no-optional-locks`), and diff/show also disable external diff and textconv (`--no-ext-diff`, `--no-textconv`). Other repository git configuration (e.g. clean/smudge filters) is not neutralized, so take care in untrusted repositories. `switch`, `pull` and `push` that you trigger run like plain git (hooks included).
 - Nothing is merged, closed, pushed, rerun, cancelled, dispatched or branched without a confirmation.
 
 ## Other commands
