@@ -35,6 +35,14 @@ func TestParseBranchesSanitizes(t *testing.T) {
 	assert.NotContains(t, got[0].Subject, "\x07")
 }
 
+func TestParseBranchesSubjectWithSeparator(t *testing.T) {
+	out := "refs/heads/main" + us + "" + us + "*" + us + "" + us + "a" + us + "b\n"
+	got := parseBranches(out, "/r")
+	require.Len(t, got, 1, "a subject holding the separator keeps its branch")
+	assert.Equal(t, "main", got[0].Name)
+	assert.Equal(t, "a^_b", got[0].Subject)
+}
+
 func TestReadOnlyCallsAreHardened(t *testing.T) {
 	f := &cmdrun.Fake{}
 	o := &Ops{R: f, Dir: "d"}

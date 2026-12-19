@@ -80,7 +80,8 @@ func mergeFn(d kit.Deps, n int, m gh.MergeMethod, deleteBranch bool) func(ctx co
 
 // mergeCmd builds the command that merges PR n.
 func mergeCmd(d kit.Deps, n int, m gh.MergeMethod, deleteBranch bool) tea.Cmd {
-	done := actionDoneMsg{n: n, text: fmt.Sprintf("PR #%d 을 머지했습니다", n), refresh: true}
+	// Deleting the head branch can make gh switch the local branch away from it.
+	done := actionDoneMsg{n: n, text: fmt.Sprintf("PR #%d 을 머지했습니다", n), refresh: true, branchChanged: deleteBranch}
 	return runAction(done, mergeFn(d, n, m, deleteBranch))
 }
 

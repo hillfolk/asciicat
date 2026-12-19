@@ -99,17 +99,20 @@ func (p PreflightProblem) Message() string {
 }
 
 // Preflight checks, in order: gh installed, inside a git repo, gh logged in,
-// and a GitHub remote present. A step that ended because the context timed out
-// or was cancelled is not a finding about the environment: Preflight returns
-// (ProblemNone, err) for it.
-func Preflight(ctx context.Context, r cmdrun.Runner) (PreflightProblem, error) {
+// and a GitHub remote present. A failed step is classified by where it
+// failed; detail is the failing command's first stderr line (cleaned, "" when
+// there is none) so the caller can show what actually went wrong, e.g. being
+// offline rather than logged out. A step that ended because the context timed
+// out or was cancelled is not a finding about the environment: Preflight
+// returns (ProblemNone, "", err) for it.
+func Preflight(ctx context.Context, r cmdrun.Runner) (problem PreflightProblem, detail string, err error) {
 	if _, err := r.Run(ctx, "gh", "--version"); err != nil {
 		if aborted(err) {
-			return ProblemNone, err
+			return ProblemNone, "", err
 		}
 		var e *cmdrun.Error
 		if errors.As(err, &e) && e.ExitCode == -1 {
-			return ProblemNoGH, nil
+			return ProblemNoGH, "", nil
 		}
 	}
 	steps := []struct {
@@ -124,12 +127,28 @@ func Preflight(ctx context.Context, r cmdrun.Runner) (PreflightProblem, error) {
 	for _, s := range steps {
 		if _, err := r.Run(ctx, s.name, s.args...); err != nil {
 			if aborted(err) {
-				return ProblemNone, err
+				return ProblemNone, "", err
 			}
-			return s.problem, nil
+			return s.problem, errDetail(err), nil
 		}
 	}
-	return ProblemNone, nil
+	return ProblemNone, "", nil
+}
+
+// errDetail is the first non-empty line of a failed command's stderr (or of
+// another error's text), cleaned for the terminal.
+func errDetail(err error) string {
+	text := err.Error()
+	var e *cmdrun.Error
+	if errors.As(err, &e) {
+		text = e.Stderr
+	}
+	for _, line := range strings.Split(text, "\n") {
+		if line = strings.TrimSpace(safe.CleanLine(line)); line != "" {
+			return line
+		}
+	}
+	return ""
 }
 
 // aborted reports whether err is a cmdrun.Error ended by the context.

@@ -64,7 +64,8 @@ func parseBranches(out, currentRoot string) []Branch {
 	var local, remote []Branch
 	localNames := map[string]bool{}
 	for _, line := range strings.Split(out, "\n") {
-		parts := strings.Split(strings.TrimRight(line, "\r"), "\x1f")
+		// The subject is last and may itself hold the separator.
+		parts := strings.SplitN(strings.TrimRight(line, "\r"), "\x1f", 5)
 		if len(parts) != 5 {
 			continue
 		}

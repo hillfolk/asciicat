@@ -67,9 +67,10 @@ func TestPreflight(t *testing.T) {
 				}
 				return nil, nil
 			}}
-			got, err := Preflight(context.Background(), f)
+			got, detail, err := Preflight(context.Background(), f)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, got)
+			assert.Empty(t, detail, "no stderr, no detail")
 			assert.Len(t, f.Calls(), tc.nCalls)
 		})
 	}
@@ -77,9 +78,24 @@ func TestPreflight(t *testing.T) {
 
 func TestPreflightNonCmdrunErrorIsProblem(t *testing.T) {
 	f := &cmdrun.Fake{Reply: func(call []string) ([]byte, error) { return nil, errors.New("boom") }}
-	got, err := Preflight(context.Background(), f)
+	got, detail, err := Preflight(context.Background(), f)
 	require.NoError(t, err)
 	assert.Equal(t, ProblemNoGitRepo, got)
+	assert.Equal(t, "boom", detail)
+}
+
+func TestPreflightReturnsStderrDetail(t *testing.T) {
+	f := &cmdrun.Fake{Reply: func(call []string) ([]byte, error) {
+		if call[0] == "gh" && call[1] == "auth" {
+			return nil, &cmdrun.Error{Name: "gh", Args: call[1:], ExitCode: 1,
+				Stderr: "\nerror connecting to api.github.com\x1b[31m\ncheck your internet connection\n"}
+		}
+		return nil, nil
+	}}
+	got, detail, err := Preflight(context.Background(), f)
+	require.NoError(t, err)
+	assert.Equal(t, ProblemNoAuth, got, "the classification is kept")
+	assert.Equal(t, "error connecting to api.github.com^[[31m", detail, "first stderr line, cleaned")
 }
 
 func TestPreflightTimeoutIsNotAProblem(t *testing.T) {
@@ -92,7 +108,7 @@ func TestPreflightTimeoutIsNotAProblem(t *testing.T) {
 				}
 				return nil, nil
 			}}
-			got, err := Preflight(context.Background(), f)
+			got, _, err := Preflight(context.Background(), f)
 			assert.Equal(t, ProblemNone, got)
 			assert.ErrorIs(t, err, context.DeadlineExceeded)
 		})

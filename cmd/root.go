@@ -62,12 +62,12 @@ func runApp(cmd *cobra.Command, _ []string) error {
 
 	ctx, cancel := context.WithTimeout(cmd.Context(), preflightTimeout)
 	defer cancel()
-	problem, err := gh.Preflight(ctx, runner)
+	problem, detail, err := gh.Preflight(ctx, runner)
 	if err != nil {
 		return fail(cmd, firstLine(err))
 	}
 	if problem != gh.ProblemNone {
-		return fail(cmd, problem.Message())
+		return fail(cmd, preflightMessage(problem, detail))
 	}
 	client := &gh.Client{R: runner}
 	repo, err := client.Repo(ctx)
@@ -91,6 +91,16 @@ func runApp(cmd *cobra.Command, _ []string) error {
 	tabs := []kit.Tab{code.New(deps), issues.New(deps), prs.New(deps), actions.New(deps)}
 	_, err = tea.NewProgram(ui.New(deps, tabs), tea.WithAltScreen()).Run()
 	return err
+}
+
+// preflightMessage is the guidance for problem with the failing command's own
+// first stderr line under it, so e.g. an offline machine is not mistaken for a
+// missing login.
+func preflightMessage(problem gh.PreflightProblem, detail string) string {
+	if detail == "" {
+		return problem.Message()
+	}
+	return problem.Message() + "\n  " + detail
 }
 
 // firstLine returns the error's first line; cmdrun errors already read well.

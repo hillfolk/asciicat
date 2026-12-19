@@ -329,6 +329,20 @@ func TestMergeFailureKeepsList(t *testing.T) {
 	assert.Equal(t, lists, e.count("pr list"))
 }
 
+func TestMergeWithDeleteReportsBranchChange(t *testing.T) {
+	e := newEnv(t)
+	e.load(t)
+	seen := drain(t, e.t, confirmFor(t, e, "m").Run(0, true))
+	_, changed := find[kit.BranchChangedMsg](seen)
+	assert.True(t, changed, "gh may switch the local branch when it deletes the head")
+
+	e2 := newEnv(t)
+	e2.load(t)
+	seen = drain(t, e2.t, confirmFor(t, e2, "m").Run(0, false))
+	_, changed = find[kit.BranchChangedMsg](seen)
+	assert.False(t, changed)
+}
+
 func TestMergeClosedPRRefused(t *testing.T) {
 	e := newEnv(t)
 	e.load(t)

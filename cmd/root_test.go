@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/hillfolk/asciicat/internal/gh"
 )
 
 func TestRootSubcommands(t *testing.T) {
@@ -15,4 +17,10 @@ func TestRootSubcommands(t *testing.T) {
 	assert.True(t, names["version"])
 	assert.False(t, names["run"])
 	assert.False(t, names["db"])
+}
+
+func TestPreflightMessageShowsDetail(t *testing.T) {
+	assert.Equal(t, gh.ProblemNoAuth.Message(), preflightMessage(gh.ProblemNoAuth, ""))
+	assert.Equal(t, gh.ProblemNoAuth.Message()+"\n  error connecting to api.github.com",
+		preflightMessage(gh.ProblemNoAuth, "error connecting to api.github.com"))
 }
