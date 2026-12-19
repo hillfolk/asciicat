@@ -250,3 +250,20 @@ func TestBulkRunRefusesOtherActions(t *testing.T) {
 	assert.Equal(t, before, len(e.f.Calls()))
 	assert.Empty(t, e.tags)
 }
+
+func TestBulkItemsFixedAtPrompt(t *testing.T) {
+	e := bulkEnv(t)
+	e.mark(t)
+	e.press(t, "j")
+	e.mark(t)
+	req := bulkConfirm(t, e, "x")
+	// the marks change between the prompt and the confirmation
+	e.press(t, "u")
+	e.press(t, "k")
+	e.mark(t)
+	drain(t, e.t, req.Run(0, false))
+	calls := e.closeCalls()
+	require.Len(t, calls, 2, "the prompted items run, not the current marks")
+	assert.Contains(t, calls[0], "issue close 7")
+	assert.Contains(t, calls[1], "issue close 8")
+}

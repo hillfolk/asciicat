@@ -52,9 +52,10 @@ func BulkPrompt(verb string, items []BulkItem, excluded, hidden int) string {
 	return s
 }
 
-// RunBulk runs do for each item in order, each under its own QueryTimeout,
-// and keeps going after a failure. Once ctx is cancelled the items not yet
-// started are counted as skipped.
+// RunBulk runs do for each item in order, each under its own ActionTimeout,
+// and keeps going after a failure. Cancelling ctx never interrupts the item
+// that is running: ctx is only checked between items, and once it is
+// cancelled the items not yet started are counted as skipped.
 func RunBulk(ctx context.Context, tag string, items []BulkItem, do func(ctx context.Context, id string) error) tea.Cmd {
 	return func() tea.Msg {
 		res := BulkResult{Errs: map[string]error{}, Labels: map[string]string{}}
@@ -64,7 +65,7 @@ func RunBulk(ctx context.Context, tag string, items []BulkItem, do func(ctx cont
 				break
 			}
 			res.Labels[it.ID] = it.Label
-			itemCtx, cancel := context.WithTimeout(ctx, QueryTimeout)
+			itemCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), ActionTimeout)
 			err := do(itemCtx, it.ID)
 			cancel()
 			if err != nil {

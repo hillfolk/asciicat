@@ -21,12 +21,9 @@ type actionDoneMsg struct {
 	branchChanged bool
 }
 
-// runAction runs fn in a tea.Cmd under its own timeout and wraps the result.
+// runAction runs fn through kit.RunAction (ActionTimeout) and wraps the result.
 func runAction(done actionDoneMsg, fn func(ctx context.Context) error) tea.Cmd {
-	return func() tea.Msg {
-		done.err = kit.RunWithTimeout(kit.QueryTimeout, fn)
-		return done
-	}
+	return kit.RunAction(fn, func(err error) tea.Msg { done.err = err; return done })
 }
 
 // closeRequest asks for confirmation before closing issue n. title is

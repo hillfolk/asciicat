@@ -141,6 +141,13 @@ func RunWithTimeout(d time.Duration, fn func(ctx context.Context) error) error {
 	return fn(ctx)
 }
 
+// RunAction runs fn inside a tea.Cmd under ActionTimeout and turns its error
+// into the tab's result message with done. Every single user-initiated action
+// goes through it.
+func RunAction(fn func(ctx context.Context) error, done func(err error) tea.Msg) tea.Cmd {
+	return func() tea.Msg { return done(RunWithTimeout(ActionTimeout, fn)) }
+}
+
 // ErrBulkRunning is reported when an action is started while a bulk run is in flight.
 var ErrBulkRunning = errors.New("일괄 작업이 진행 중입니다")
 

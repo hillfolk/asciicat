@@ -74,7 +74,11 @@ type EditorDoneMsg struct {
 	Err       error
 }
 
+// Timeouts. Queries and logs only read; ActionTimeout bounds a user-initiated
+// command that changes something (push, merge, close, rerun, ...), which may
+// legitimately run long, e.g. behind a slow pre-push hook.
 const (
-	QueryTimeout = 30 * time.Second
-	LogTimeout   = 60 * time.Second
+	QueryTimeout  = 30 * time.Second
+	LogTimeout    = 60 * time.Second
+	ActionTimeout = 10 * time.Minute
 )
