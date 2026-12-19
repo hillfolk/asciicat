@@ -419,3 +419,13 @@ func TestBranchChangedReloadsHeader(t *testing.T) {
 	m = send(m, hm)
 	assert.Contains(t, m.View(), "two")
 }
+
+func TestConfirmHintDescribesEnter(t *testing.T) {
+	m, _ := newModel(t, nil)
+	m = send(m, kit.ConfirmRequest{Prompt: "정말?"})
+	v := m.View()
+	assert.Contains(t, v, "y 실행")
+	assert.Contains(t, v, "enter 선택한 버튼")
+	assert.Contains(t, v, "n/esc 취소")
+	assert.NotContains(t, v, "enter 확인")
+}

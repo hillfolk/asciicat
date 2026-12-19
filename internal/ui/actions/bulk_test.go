@@ -105,6 +105,7 @@ func TestBulkCancelOnlyActive(t *testing.T) {
 	drain(t, e.t, e.t.Activate())
 	e.markRows(t, 0, 1, 2)
 	req := confirmOf(t, e, "x")
+	assert.Empty(t, e.callsOf("run cancel"))
 	assert.Contains(t, req.Prompt, "#7")
 	assert.NotContains(t, req.Prompt, "#5")
 	assert.Contains(t, req.Prompt, "(해당 없음 2건 제외)")

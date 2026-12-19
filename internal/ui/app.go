@@ -394,7 +394,7 @@ func (m Model) hintLine() string {
 	var parts []string
 	switch {
 	case m.confirm != nil:
-		parts = []string{"y 실행", "n/esc 취소", "j/k 선택", "space 토글", "enter 확인"}
+		parts = []string{"y 실행", "enter 선택한 버튼", "n/esc 취소", "j/k 선택", "space 토글"}
 	case m.overlay != overlayNone:
 		parts = []string{"j/k 스크롤", "esc 닫기"}
 	default:

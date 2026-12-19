@@ -8,10 +8,12 @@ A terminal GitHub viewer for the current repository: browse and act on code, iss
  asciicat  owner/repo   develop ↑2 ↓0                           /\_/\
  [1]Code  [2]Issues  [3]PRs  [4]Actions                         ( o.o )
 ┌─ PR (open 3) ──────────────┬─ #42 feat: term sidebar ────────────┐
-│ ▸ #42 feat: term sidebar ✓ │ develop ← feat/term   CI ✓  review 1/1│
+│ ▸ #42 feat: term sidebar ✓ │ develop ← feat/term   CI ✓  rev 1/1 │
 │   #41 fix: growthtui     ✗ │                                     │
 │ ◉ #39 docs: readme       ● │ [body] files  checks  comments      │
 └────────────────────────────┴─────────────────────────────────────┘
+ enter/esc detail/list  h/l sub-view  f filter  r refresh  n new PR  c checkout
+ space select  m merge  C comment  o browser  ? help  q quit
 ```
 
 (The UI text itself is in Korean.)
@@ -46,7 +48,7 @@ asciicat
 | `tab` / `shift+tab` | Next / previous tab |
 | `j` `k` `up` `down` | Move (`g` / `G` for first / last) |
 | `enter` / `esc` | Open detail / back to list (`esc` also cancels a load in progress) |
-| `h` / `l` | Sub-view inside the detail (left-pane section on the Code tab) |
+| `h` / `l` | Sub-view inside the detail (left-pane section on the Code tab; not in Actions) |
 | `/` | Filter the list by text (`esc` clears) |
 | `f` | Cycle the state filter (Issues, PRs, Actions) |
 | `r` | Refresh |
@@ -102,7 +104,7 @@ Select several items in the Issues, PRs or Actions list and run the same action 
 - Only selected rows that are currently visible (pass the filter) are acted on. Rows hidden by the filter are skipped and the confirmation says how many.
 - Items that do not apply (merging a PR that is not open, cancelling a run that is not in progress) are excluded and counted. With zero targets no dialog opens; the reason is shown instead.
 - A confirmation always appears, showing the count and the target numbers (up to 10).
-- Items run one at a time and a failure does not stop the rest. The status line then shows `N of N: A succeeded, B failed` (in Korean), and `e` shows the error per item. Succeeded items are deselected; failed ones stay selected. `esc` during a run skips items not yet started.
+- Items run one at a time and a failure does not stop the rest. The status line then shows `N of N: A succeeded, B failed` (in Korean), and `e` shows the error per item. Succeeded items are deselected; failed ones stay selected. `esc` during a run skips items not yet started, and the summary may then end with `, 건너뜀 N` (skipped N).
 - While a bulk run is in progress, no other mutating action can start in that tab.
 
 ## Confirmation dialog
