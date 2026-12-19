@@ -9,6 +9,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/hillfolk/asciicat/internal/safe"
 )
 
 // Viewer file-size and line caps keep a huge or binary file from blowing up the
@@ -64,6 +66,9 @@ func openFileCmd(root, path string) tea.Cmd {
 		}
 
 		lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+		for i := range lines {
+			lines[i] = safe.CleanText(lines[i]) // CleanText keeps tabs so render can expand indentation
+		}
 		truncated := false
 		if len(lines) > viewerMaxLines {
 			lines = lines[:viewerMaxLines]

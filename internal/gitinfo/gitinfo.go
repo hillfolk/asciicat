@@ -15,6 +15,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/hillfolk/asciicat/internal/safe"
 )
 
 // Info is an immutable snapshot of repository and code state.
@@ -72,6 +74,9 @@ const (
 
 const logSep = "\x1f" // ASCII unit separator, unlikely in commit subjects
 
+// logFormat is the --pretty format parseLog understands.
+const logFormat = "format:%h" + logSep + "%s" + logSep + "%cr"
+
 // skipDirs are directory names excluded from the code walk.
 var skipDirs = map[string]bool{
 	".git": true, "node_modules": true, "vendor": true, "dist": true,
@@ -104,7 +109,7 @@ func Gather(ctx context.Context, dir string) (*Info, error) {
 		info.Status = parseStatus(out, defaultMaxStatus)
 	}
 	if out, err := git(ctx, dir, "log", "-n", strconv.Itoa(defaultMaxCommits),
-		"--pretty=format:%h"+logSep+"%s"+logSep+"%cr"); err == nil {
+		"--pretty="+logFormat); err == nil {
 		info.Commits = parseLog(out)
 	}
 	if out, err := git(ctx, dir, "ls-files"); err == nil {
@@ -124,7 +129,7 @@ func parseLines(out string, max int) []string {
 		if line == "" {
 			continue
 		}
-		res = append(res, line)
+		res = append(res, safe.CleanLine(line))
 		if max > 0 && len(res) >= max {
 			break
 		}
@@ -132,10 +137,16 @@ func parseLines(out string, max int) []string {
 	return res
 }
 
+// readOnlyPrefix hardens read-only git calls: no fsmonitor daemon is started
+// and the index is not refreshed (no lock files are taken).
+func readOnlyPrefix() []string {
+	return []string{"-c", "core.fsmonitor=false", "--no-optional-locks"}
+}
+
 // git runs a git command in dir and returns stdout. stderr is discarded; a
 // non-zero exit yields an error.
 func git(ctx context.Context, dir string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	cmd := exec.CommandContext(ctx, "git", append(append(readOnlyPrefix(), "-C", dir), args...)...)
 	out, err := cmd.Output()
 	return string(out), err
 }
@@ -158,7 +169,7 @@ func parseWorktrees(out, currentRoot string) []Worktree {
 		case strings.HasPrefix(line, "worktree "):
 			flush()
 			p := strings.TrimPrefix(line, "worktree ")
-			cur = &Worktree{Path: p, Branch: "(detached)", IsCurrent: sameDir(p, currentRoot)}
+			cur = &Worktree{Path: safe.CleanLine(p), Branch: "(detached)", IsCurrent: sameDir(p, currentRoot)}
 		case cur == nil:
 			// ignore stray lines before the first worktree entry
 		case strings.HasPrefix(line, "HEAD "):
@@ -166,9 +177,9 @@ func parseWorktrees(out, currentRoot string) []Worktree {
 			if len(h) > 8 {
 				h = h[:8]
 			}
-			cur.Head = h
+			cur.Head = safe.CleanLine(h)
 		case strings.HasPrefix(line, "branch "):
-			cur.Branch = shortBranch(strings.TrimPrefix(line, "branch "))
+			cur.Branch = safe.CleanLine(shortBranch(strings.TrimPrefix(line, "branch ")))
 		case line == "detached":
 			cur.Branch = "(detached)"
 		case line == "bare":
@@ -188,7 +199,7 @@ func parseStatus(out string, max int) []FileStatus {
 		if len(line) < 4 {
 			continue
 		}
-		res = append(res, FileStatus{Code: line[:2], Path: strings.TrimSpace(line[3:])})
+		res = append(res, FileStatus{Code: line[:2], Path: safe.CleanLine(strings.TrimSpace(line[3:]))})
 		if max > 0 && len(res) >= max {
 			break
 		}
@@ -208,7 +219,7 @@ func parseLog(out string) []Commit {
 		if len(parts) != 3 {
 			continue
 		}
-		res = append(res, Commit{Hash: parts[0], Subject: parts[1], When: parts[2]})
+		res = append(res, Commit{Hash: safe.CleanLine(parts[0]), Subject: safe.CleanLine(parts[1]), When: safe.CleanLine(parts[2])})
 	}
 	return res
 }

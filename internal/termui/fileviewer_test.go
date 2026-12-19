@@ -72,3 +72,14 @@ func TestViewerRender_ClipsToWidth(t *testing.T) {
 		assert.LessOrEqual(t, lipgloss.Width(line), 30, "no rendered line should blow past the pane width")
 	}
 }
+
+func TestOpenFileCmd_SanitizesControlBytes(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "e.txt"), []byte("a\x1b[2Jb\n\x1b]0;x\x07c\n"), 0o644))
+
+	msg := openFileCmd(dir, "e.txt")().(fileLoadedMsg)
+	require.NoError(t, msg.err)
+	for _, l := range msg.lines {
+		assert.NotContains(t, l, "\x1b")
+	}
+}

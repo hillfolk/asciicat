@@ -134,3 +134,11 @@ func TestGather_NotARepo(t *testing.T) {
 	require.NotNil(t, info)
 	assert.NotNil(t, info.Err)
 }
+
+func TestParseLogSanitizes(t *testing.T) {
+	out := "abc1234\x1f" + "evil\x1b]0;x\x07 subject\x1f" + "2 hours ago\n"
+	got := parseLog(out)
+	require.Len(t, got, 1)
+	assert.NotContains(t, got[0].Subject, "\x1b")
+	assert.Equal(t, "abc1234", got[0].Hash)
+}
