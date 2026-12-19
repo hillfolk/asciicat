@@ -2,189 +2,142 @@
 
 **한국어** · [English](README.en.md)
 
-새로운 Go CLI 애플리케이션을 빠르게 시작하기 위한 템플릿입니다. [Cobra](https://github.com/spf13/cobra) 기반의 명령어 구조와 [Bubble Tea](https://github.com/charmbracelet/bubbletea) 진행 상황 TUI, 그리고 터미널이 아닐 때 자동으로 평문 출력으로 전환되는 폴백을 기본으로 제공합니다. 여기에 `version` 커맨드·단위 테스트·golangci-lint·GitHub Actions CI·[GoReleaser](https://goreleaser.com) 멀티플랫폼 배포·보안 강화 Docker 이미지까지 갖춰, 복제 직후 바로 프로덕션 파이프라인을 시작할 수 있습니다.
+현재 레포의 코드·이슈·PR·액션을 터미널에서 훑고 다루는 깃허브 뷰어입니다. 깃허브 접근은 `gh`, 로컬 git 작업은 `git`을 그대로 부르므로 별도 토큰 설정이 없습니다.
 
-## 목적
+```
+ asciicat  owner/repo   develop ↑2 ↓0                           /\_/\
+ [1]코드  [2]이슈  [3]PR  [4]액션                              ( o.o )
+┌─ PR (열림 3) ──────────────┬─ #42 feat: term sidebar ────────────┐
+│ ▸ #42 feat: term sidebar ✓ │ develop ← feat/term   CI ✓  리뷰 1/1│
+│   #41 fix: growthtui     ✗ │                                     │
+│ ◉ #39 docs: readme       ● │ [본문] 변경 파일  체크  코멘트      │
+└────────────────────────────┴─────────────────────────────────────┘
+ enter 상세  c 체크아웃  m 머지  n 새로 만들기  o 브라우저  ? 도움말
+```
 
-CLI 앱을 만들 때마다 반복되는 뼈대 — 명령어 라우팅, 진행 상황 표시, 출력 방식 분리, HTTP 클라이언트, 시그널 처리 — 를 미리 갖춰 둔 출발점입니다. 핵심 설계는 **출력 방식과 비즈니스 로직의 분리**입니다.
+## 필요 조건
 
-- 작업 로직은 `progress.Reporter` 인터페이스에만 의존하므로 출력 방식을 전혀 알 필요가 없습니다.
-- 같은 로직이 터미널에서는 인터랙티브 TUI로, CI/파이프에서는 평문 로그로 출력됩니다.
+- Go 1.26 (소스에서 설치·빌드할 때)
+- [`gh`](https://cli.github.com) 설치 및 로그인 (`gh auth login`)
+- git
+- 깃허브 원격이 있는 레포 안에서 실행
 
-## 요구 사항
+조건이 맞지 않으면 TUI를 띄우지 않고 원인과 해결 명령을 출력한 뒤 0이 아닌 코드로 끝납니다. stdout이 터미널이 아닐 때도 안내만 출력하고 종료합니다.
 
-- Go 1.26 이상
-
-## 설치 및 빌드
+## 설치와 실행
 
 ```bash
-# 의존성 정리
-go mod tidy
+go install github.com/hillfolk/asciicat@latest
+# 또는 소스에서
+make build        # bin/asciicat
 
-# 빌드 (Makefile 사용 — 버전 메타데이터 자동 주입)
-make build
-
-# 직접 빌드
-go build -o bin/asciicat .
-
-# 또는 바로 실행
-go run . run
+cd 내-레포
+asciicat
 ```
 
-자주 쓰는 작업은 `Makefile`에 모여 있습니다. `make help`로 전체 타깃을 확인하세요.
+`asciicat version`으로 버전을 확인합니다.
 
-| 타깃 | 설명 |
-| --- | --- |
-| `make build` | `ldflags`로 버전/커밋/빌드일자를 주입해 `bin/`에 빌드 |
-| `make test` | 레이스 detector로 테스트 실행 |
-| `make test-cover` | 커버리지 프로파일 생성 후 총계 출력 |
-| `make lint` | golangci-lint 실행 |
-| `make release-snapshot` | GoReleaser 로컬 스냅샷 빌드 |
+## 공통 키
 
-## 사용법
+| 키 | 동작 |
+|---|---|
+| `1`–`4` | 코드·이슈·PR·액션 탭 |
+| `tab` / `shift+tab` | 다음 / 이전 탭 |
+| `j` `k` `↑` `↓` | 이동 (`g` / `G`는 처음 / 끝) |
+| `enter` / `esc` | 상세로 / 목록으로 (불러오는 중이면 `esc`로 취소) |
+| `h` / `l` | 상세 안 하위 보기 (코드 탭에서는 왼쪽 목록 구역) |
+| `/` | 목록 안 글자 필터 (`esc`로 해제) |
+| `f` | 상태 필터 순환 (이슈·PR·액션) |
+| `r` | 새로 고침 |
+| `o` | 브라우저로 열기 |
+| `e` | 마지막 오류 전체 보기 |
+| `?` | 도움말 |
+| `q` / `ctrl+c` | 종료 (`ctrl+c`는 언제나) |
 
-### `run` — 데모 파이프라인 실행
+## 탭별 키
 
-4단계 데모 파이프라인(`fetch source → transform → validate → publish`)을 진행 상황과 함께 실행합니다.
+**코드** — 왼쪽 목록은 `h`/`l`로 브랜치·변경 파일·커밋·파일을 바꿔 봅니다.
+
+| 키 | 동작 | 확인 |
+|---|---|---|
+| `s` | 선택한 브랜치로 전환 | 아니오 |
+| `p` | `git pull --ff-only` | 아니오 |
+| `P` | push (upstream이 없으면 설정하는 push) | 예 |
+
+**이슈** (필터: 열림 / 내게 할당 / 닫힘)
+
+| 키 | 동작 | 확인 |
+|---|---|---|
+| `n` | 새 이슈 (`gh issue create`, 화면을 넘겨 줌) | — |
+| `c` | 코멘트 (`$EDITOR`) | — |
+| `x` | 닫기 | 예 |
+| `b` | 이슈에서 브랜치를 만들고 전환 (`gh issue develop`, 기준 브랜치 선택) | 예 |
+| `h` / `l` | 본문 / 코멘트 | — |
+
+**PR** (필터: 열림 / 내 PR / 리뷰 요청받음 / 닫힘·머지됨)
+
+| 키 | 동작 | 확인 |
+|---|---|---|
+| `n` | 새 PR (`gh pr create`, 화면을 넘겨 줌) | — |
+| `c` | 체크아웃 | 아니오 |
+| `m` | 머지 (머지 방식, 브랜치 삭제 여부 선택) | 예 |
+| `C` | 코멘트 (`$EDITOR`) | — |
+| `h` / `l` | 하위 보기: 본문, 변경 파일, 체크, 코멘트 | — |
+
+**액션** (필터: 전체 / 현재 브랜치 / 실패). `enter`로 실행 → 잡 → 로그 순서로 들어가고 `esc`로 한 단계씩 나옵니다. 목록은 주기적으로 자동 갱신됩니다.
+
+| 키 | 동작 | 확인 |
+|---|---|---|
+| `R` | 재실행 (실패한 잡만 / 전체) | 예 |
+| `x` | 진행 중인 실행 취소 | 예 |
+| `w` | 워크플로 수동 실행 (목록에서 선택, 현재 브랜치 기준) | 예 |
+
+## 일괄 작업
+
+이슈·PR·액션 목록에서 여러 항목을 골라 같은 작업을 한 번에 실행합니다.
+
+- 선택: `space` 현재 줄 선택·해제, `ctrl+a` 보이는 줄 모두 선택, `u` 선택 모두 해제. 선택한 줄 앞에 `◉`가 붙고 목록 제목에 선택 수가 나옵니다.
+- 선택이 있을 때 목록에서 누르면 선택 전체에 적용되는 키: 이슈 `x`(닫기), PR `m`(머지), 액션 `R`(재실행)·`x`(취소). 선택이 없거나 상세를 보고 있으면 한 항목에만 동작합니다.
+- 지금 보이는(필터를 통과한) 선택 항목에만 적용됩니다. 필터에 가려진 항목은 실행하지 않고 확인 창에 제외 건수를 밝힙니다.
+- 열려 있지 않은 PR의 머지, 진행 중이 아닌 실행의 취소처럼 해당 없는 항목은 제외하고 건수를 알립니다. 대상이 0건이면 확인 창 없이 이유만 보여 줍니다.
+- 항상 확인 창을 거치고, 건수와 대상 번호(10개까지)를 보여 줍니다.
+- 한 건씩 차례로 실행하며, 중간에 실패해도 나머지를 계속합니다. 끝나면 상태 줄에 `N건 중 성공 A, 실패 B`가 나오고, `e`로 항목별 오류를 봅니다. 성공한 항목은 선택이 풀리고 실패한 항목은 선택된 채 남습니다. 실행 중 `esc`는 아직 시작하지 않은 항목을 건너뜁니다.
+- 일괄 작업이 도는 동안 같은 탭에서는 다른 변경 작업을 시작할 수 없습니다.
+
+## 확인 창
+
+되돌리기 어렵거나 밖에 영향을 주는 작업은 무엇을 하는지 한 줄로 보여 주고 확인을 받습니다.
+
+- `y` 실행, `n` / `esc` 취소.
+- `j` `k`로 선택지(머지 방식 등)를 고르고 `space`로 옵션(머지 후 브랜치 삭제 등)을 켭니다.
+- `tab`으로 포커스를 옮깁니다. `enter`는 포커스된 버튼을 누르는데 기본 포커스가 취소이므로, 무심코 `enter`를 쳐도 실행되지 않습니다.
+
+## 안전
+
+- 이슈·PR 본문, 코멘트, 커밋 메시지, 브랜치 이름, 파일 내용, CI 로그에 든 터미널 제어 문자는 실행되지 않고 눈에 보이는 글자로 표시됩니다.
+- 화면 갱신을 위해 자동으로 도는 읽기 전용 git 호출은 `core.fsmonitor=false`와 `--no-optional-locks`를 붙여 레포 설정이 프로그램을 실행시키지 못하게 합니다. 키로 직접 실행한 `switch`/`pull`/`push`는 평소 git과 같게 동작합니다(훅 포함).
+- 확인 창 없이 머지, 닫기, push, 재실행, 취소, 워크플로 실행, 브랜치 생성이 일어나지 않습니다.
+
+## 그 밖의 명령
+
+`asciicat term`은 자식 명령(예: Claude Code)을 내장 터미널에 띄우고 옆에 레포·코드 정보를 보여 줍니다.
+
+## 개발
 
 ```bash
-# 터미널에서 실행하면 Bubble Tea TUI가 표시됨
-asciicat run
-
-# 평문 출력 강제 (CI 등에서 유용)
-asciicat run --no-tui
+make build      # bin/asciicat
+make test       # go test -race ./...
+make lint       # golangci-lint run
 ```
 
-| 플래그 | 설명 |
-| --- | --- |
-| `--no-tui` | TUI를 끄고 stderr로 평문 출력을 강제합니다. |
-
-출력 모드는 자동으로 선택됩니다.
-
-- **stdout이 터미널**이고 `--no-tui`가 없으면 → Bubble Tea TUI (스피너 · 진행 바 · 단계별 체크)
-- 그 외(파이프, 리다이렉트, CI, `--no-tui`)에는 → stderr 평문 라인 출력
-
-`q` / `ctrl-c` / `esc` 또는 `SIGINT` · `SIGTERM`으로 언제든 취소할 수 있으며, 취소 시그널은 `context`를 통해 핸들러까지 전파됩니다.
-
-### `version` — 빌드 정보 출력
-
-```bash
-asciicat version   # 버전 · 커밋 · 빌드일자 · Go 버전 · OS/Arch
-asciicat --version # 버전만 간단히
-```
-
-버전 값은 소스에 박지 않고 빌드 시점에 `ldflags`로 주입됩니다(`cmd/version.go`의 `version`/`commit`/`date`). `make build`·GoReleaser·Dockerfile이 모두 동일한 경로로 값을 채우므로 git 태그·커밋과 항상 일치합니다.
-
-## 테스트 · 린트 · 배포
-
-```bash
-make test          # go test -race ./...
-make lint          # golangci-lint (.golangci.yml)
-make release-snapshot   # GoReleaser 로컬 스냅샷
-```
-
-- **테스트:** `internal/progress`의 `RecordingReporter`(이벤트 기록용 Reporter)를 사용하면 터미널 없이 핸들러의 진행 이벤트를 검증할 수 있습니다. `app/handler/handler_test.go`가 정상 경로와 취소 경로 예시를 담고 있습니다.
-- **CI:** `.github/workflows/ci.yml`이 push/PR마다 build·test·coverage(Codecov)·lint를 실행합니다.
-- **배포:** `v*` 태그를 push하면 `.github/workflows/release.yml`이 GoReleaser를 돌려 멀티플랫폼 바이너리, `.deb`/`.rpm`/`.apk` 패키지, 셸 완성 스크립트를 만듭니다(`.goreleaser.yaml`). Homebrew tap은 `skip_upload`로 비활성 상태이며, `OWNER/homebrew-tap` 저장소를 만든 뒤 활성화하세요.
-- **Docker:** `Dockerfile`은 distroless(`nonroot`) 기반 정적 바이너리 이미지를 만듭니다.
-
-  ```bash
-  docker build -t asciicat .
-  docker run --rm asciicat version
-  ```
-
-## 프로젝트 구조
-
-```
-.
-├── main.go                      # 진입점 — cmd.Execute() 호출
-├── cmd/
-│   ├── root.go                  # 루트 Cobra 명령어
-│   ├── run.go                   # run 서브커맨드 + TTY 감지/폴백 로직
-│   └── version.go               # version 서브커맨드 + ldflags 빌드 메타데이터
-├── app/
-│   ├── app.go                   # 앱 전역 상태 홀더(플레이스홀더)
-│   ├── handler/
-│   │   └── handler.go           # SampleHandler — 데모 파이프라인 로직
-│   └── client/
-│       └── client.go            # resty 기반 HTTP 클라이언트 래퍼
-├── internal/
-│   └── progress/
-│       ├── reporter.go          # Reporter / Handler 인터페이스, Step 모델
-│       ├── events.go            # Bubble Tea 메시지 타입
-│       ├── plain.go             # PlainReporter — 평문 라인 출력
-│       ├── tui.go               # Model(MVU) + TUIReporter — Bubble Tea TUI
-│       └── recording.go         # RecordingReporter — 테스트용 이벤트 기록 Reporter
-├── Makefile                     # build/test/lint/release 공통 타깃
-├── Dockerfile                   # distroless nonroot 멀티스테이지 이미지
-├── .goreleaser.yaml             # GoReleaser 릴리스 설정
-├── .golangci.yml                # golangci-lint 설정
-└── .github/workflows/           # ci.yml (build·test·lint) · release.yml (GoReleaser)
-```
-
-## 아키텍처
-
-### Reporter 추상화
-
-진행 상황 보고는 `internal/progress/reporter.go`의 인터페이스로 추상화되어 있습니다.
-
-```go
-type Reporter interface {
-    StartStep(name string, total int)
-    Advance()
-    CompleteStep()
-    Fail(err error)
-    Done()
-}
-
-type Handler interface {
-    Handle(ctx context.Context, r Reporter) error
-}
-```
-
-`Handler`(작업 로직)는 `Reporter` 인터페이스만 알면 됩니다. 구현체는 두 가지입니다.
-
-- **`TUIReporter`** (`tui.go`): 이벤트를 Bubble Tea 메시지로 변환해 `Program.Send()`로 전달합니다. 핸들러는 별도 고루틴에서 실행되고, TUI는 메인 고루틴에서 Model-Update-View 루프를 돕니다.
-- **`PlainReporter`** (`plain.go`): 동일한 호출을 `io.Writer`로의 라인 출력으로 변환합니다. 동시 호출에 대비해 뮤텍스로 보호됩니다.
-
-`cmd/run.go`가 TTY 여부에 따라 둘 중 하나를 골라 주입하므로, 새 출력 방식(예: JSON 로그)을 추가하려면 `Reporter`를 새로 구현하기만 하면 됩니다.
-
-### 자신만의 로직 추가하기
-
-`app/handler/handler.go`의 `SampleHandler`를 참고해 `Reporter`를 호출하는 핸들러를 작성하고, `cmd/`에 새 서브커맨드를 추가한 뒤 연결하면 됩니다. 외부 API를 호출해야 하면 `app/client`의 resty 래퍼를 사용하세요.
-
-```go
-client := client.NewClient("https://api.example.com")
-resp, err := client.R().Get("/v1/items")
-```
-
-## 주요 의존성
-
-| 패키지 | 용도 |
-| --- | --- |
-| [spf13/cobra](https://github.com/spf13/cobra) | CLI 명령어 구조 |
-| [charmbracelet/bubbletea](https://github.com/charmbracelet/bubbletea) | TUI 프레임워크 (Elm/MVU 아키텍처) |
-| [charmbracelet/bubbles](https://github.com/charmbracelet/bubbles) | 스피너 · 진행 바 컴포넌트 |
-| [charmbracelet/lipgloss](https://github.com/charmbracelet/lipgloss) | 터미널 스타일링 |
-| [go-resty/resty](https://github.com/go-resty/resty) | HTTP 클라이언트 |
-| [mattn/go-isatty](https://github.com/mattn/go-isatty) | TTY 감지 |
-| [stretchr/testify](https://github.com/stretchr/testify) | 테스트 어서션 |
-
-## 이 템플릿으로 새 프로젝트 시작하기
-
-모듈 경로는 플레이스홀더 `github.com/hillfolk/asciicat`로 설정되어 있습니다. `OWNER`(및 원하면 저장소/바이너리 이름)를 실제 값으로 치환하세요.
-
-```bash
-# OWNER 를 실제 GitHub 사용자/조직명으로 일괄 치환
-grep -rl 'hillfolk/asciicat' . --exclude-dir=.git | \
-  xargs sed -i '' 's#hillfolk/asciicat#myname/myapp#g'   # Linux: sed -i 없이 ''
-go mod tidy
-```
-
-치환 대상: `go.mod`, 모든 `.go` import, `.goreleaser.yaml`/`Dockerfile`/`Makefile`의 `ldflags` 패키지 경로, Homebrew tap의 `owner`.
-
-그 다음:
-
-1. `cmd/root.go`의 `Use` / `Short` / `Long` 설명을 갱신합니다.
-2. `SampleHandler`를 실제 작업 로직으로 교체합니다.
-3. 릴리스를 쓰려면 GitHub에 `CODECOV_TOKEN` 시크릿(선택)과, Homebrew 배포 시 `OWNER/homebrew-tap` 저장소를 준비합니다.
+| 패키지 | 역할 |
+|---|---|
+| `cmd` | Cobra 루트·`version`·`term`, 시작 점검 |
+| `internal/safe` | 외부 문자열의 제어 문자 정리 |
+| `internal/cmdrun` | `gh`/`git` 실행기(`Runner`)와 오류 |
+| `internal/gh` | `gh` 호출과 JSON 해석 |
+| `internal/gitinfo` | 읽기 전용·변경 git 호출 |
+| `internal/ui` | 루트 모델(탭, 도움말, 상태 줄) |
+| `internal/ui/kit` | 목록, 분할, 확인 창, 일괄 작업 등 공용 부품 |
+| `internal/ui/{code,issues,prs,actions}` | 탭 |
+| `internal/termui`, `internal/devterm` | `asciicat term`용 |

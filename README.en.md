@@ -2,189 +2,143 @@
 
 [한국어](README.md) · **English**
 
-A starting point for new Go CLI applications. It ships with a [Cobra](https://github.com/spf13/cobra)-based command structure, a [Bubble Tea](https://github.com/charmbracelet/bubbletea) progress TUI, and an automatic fallback to plain output when stdout is not a terminal. On top of that it adds a `version` command, unit tests, golangci-lint, GitHub Actions CI, multi-platform releases via [GoReleaser](https://goreleaser.com), and a hardened Docker image — so you can start a production pipeline right after cloning.
+A terminal GitHub viewer for the current repository: browse and act on code, issues, PRs and Actions. GitHub access goes through `gh` and local work through `git`, so no extra token setup is needed.
 
-## Purpose
+```
+ asciicat  owner/repo   develop ↑2 ↓0                           /\_/\
+ [1]Code  [2]Issues  [3]PRs  [4]Actions                         ( o.o )
+┌─ PR (open 3) ──────────────┬─ #42 feat: term sidebar ────────────┐
+│ ▸ #42 feat: term sidebar ✓ │ develop ← feat/term   CI ✓  review 1/1│
+│   #41 fix: growthtui     ✗ │                                     │
+│ ◉ #39 docs: readme       ● │ [body] files  checks  comments      │
+└────────────────────────────┴─────────────────────────────────────┘
+```
 
-This template provides the boilerplate you rebuild for every CLI — command routing, progress reporting, output decoupling, an HTTP client, and signal handling. The core design is the **separation of output from business logic**.
-
-- Work logic depends only on the `progress.Reporter` interface, so it knows nothing about how output is rendered.
-- The same logic renders as an interactive TUI in a terminal and as plain logs in CI / pipes.
+(The UI text itself is in Korean.)
 
 ## Requirements
 
-- Go 1.26 or later
+- Go 1.26 (to install or build from source)
+- [`gh`](https://cli.github.com) installed and logged in (`gh auth login`)
+- git
+- Run it inside a repository that has a GitHub remote
 
-## Build & Install
+If a requirement is missing, asciicat prints what is wrong and how to fix it, and exits non-zero without starting the TUI. It also only prints a notice when stdout is not a terminal.
 
-```bash
-# tidy dependencies
-go mod tidy
-
-# build with the Makefile (injects version metadata automatically)
-make build
-
-# or build directly
-go build -o bin/asciicat .
-
-# or run directly
-go run . run
-```
-
-Common tasks live in the `Makefile`; run `make help` to list every target.
-
-| Target | Description |
-| --- | --- |
-| `make build` | Build into `bin/`, injecting version/commit/date via `ldflags` |
-| `make test` | Run tests with the race detector |
-| `make test-cover` | Write a coverage profile and print the total |
-| `make lint` | Run golangci-lint |
-| `make release-snapshot` | Build a local GoReleaser snapshot |
-
-## Usage
-
-### `run` — execute the demo pipeline
-
-Runs a four-step demo pipeline (`fetch source → transform → validate → publish`) with progress reporting.
+## Install and run
 
 ```bash
-# in a terminal, the Bubble Tea TUI is shown
-asciicat run
+go install github.com/hillfolk/asciicat@latest
+# or from source
+make build        # bin/asciicat
 
-# force plain output (useful in CI)
-asciicat run --no-tui
+cd your-repo
+asciicat
 ```
 
-| Flag | Description |
-| --- | --- |
-| `--no-tui` | Disable the TUI and force plain output to stderr. |
+`asciicat version` prints the version.
 
-The output mode is selected automatically:
+## Global keys
 
-- **stdout is a terminal** and `--no-tui` is not set → Bubble Tea TUI (spinner · progress bar · per-step checks)
-- otherwise (pipe, redirect, CI, `--no-tui`) → plain line output to stderr
+| Key | Action |
+|---|---|
+| `1`-`4` | Code, Issues, PRs, Actions tab |
+| `tab` / `shift+tab` | Next / previous tab |
+| `j` `k` `up` `down` | Move (`g` / `G` for first / last) |
+| `enter` / `esc` | Open detail / back to list (`esc` also cancels a load in progress) |
+| `h` / `l` | Sub-view inside the detail (left-pane section on the Code tab) |
+| `/` | Filter the list by text (`esc` clears) |
+| `f` | Cycle the state filter (Issues, PRs, Actions) |
+| `r` | Refresh |
+| `o` | Open in the browser |
+| `e` | Show the full last error |
+| `?` | Help |
+| `q` / `ctrl+c` | Quit (`ctrl+c` always) |
 
-You can cancel at any time with `q` / `ctrl-c` / `esc`, or `SIGINT` · `SIGTERM`; the cancellation propagates to the handler through `context`.
+## Keys per tab
 
-### `version` — print build info
+**Code** - `h`/`l` switch the left list between branches, changed files, commits and files.
+
+| Key | Action | Confirms |
+|---|---|---|
+| `s` | Switch to the selected branch | no |
+| `p` | `git pull --ff-only` | no |
+| `P` | Push (sets the upstream if there is none) | yes |
+
+**Issues** (filter: open / assigned to me / closed)
+
+| Key | Action | Confirms |
+|---|---|---|
+| `n` | New issue (`gh issue create`, hands over the screen) | - |
+| `c` | Comment (`$EDITOR`) | - |
+| `x` | Close | yes |
+| `b` | Create and switch to a branch for the issue (`gh issue develop`, pick the base) | yes |
+| `h` / `l` | Body / comments | - |
+
+**PRs** (filter: open / mine / review requested / closed or merged)
+
+| Key | Action | Confirms |
+|---|---|---|
+| `n` | New PR (`gh pr create`, hands over the screen) | - |
+| `c` | Check out | no |
+| `m` | Merge (choose method and branch deletion) | yes |
+| `C` | Comment (`$EDITOR`) | - |
+| `h` / `l` | Sub-views: body, files, checks, comments | - |
+
+**Actions** (filter: all / current branch / failed). `enter` goes run, then jobs, then log; `esc` steps back. The list refreshes automatically.
+
+| Key | Action | Confirms |
+|---|---|---|
+| `R` | Rerun (failed jobs only / all) | yes |
+| `x` | Cancel an in-progress run | yes |
+| `w` | Run a workflow manually (pick from a list, on the current branch) | yes |
+
+## Bulk actions
+
+Select several items in the Issues, PRs or Actions list and run the same action on all of them.
+
+- Selecting: `space` toggles the current row, `ctrl+a` selects all visible rows, `u` clears the selection. Selected rows get a `◉` prefix and the list title shows the count.
+- With a selection and the list focused, these keys apply to every selected item: Issues `x` (close), PRs `m` (merge), Actions `R` (rerun) and `x` (cancel). With no selection, or while viewing a detail, they act on one item.
+- Only selected rows that are currently visible (pass the filter) are acted on. Rows hidden by the filter are skipped and the confirmation says how many.
+- Items that do not apply (merging a PR that is not open, cancelling a run that is not in progress) are excluded and counted. With zero targets no dialog opens; the reason is shown instead.
+- A confirmation always appears, showing the count and the target numbers (up to 10).
+- Items run one at a time and a failure does not stop the rest. The status line then shows `N of N: A succeeded, B failed` (in Korean), and `e` shows the error per item. Succeeded items are deselected; failed ones stay selected. `esc` during a run skips items not yet started.
+- While a bulk run is in progress, no other mutating action can start in that tab.
+
+## Confirmation dialog
+
+Actions that are hard to undo or affect others show a one-line description and ask first.
+
+- `y` runs it, `n` / `esc` cancels.
+- `j` `k` pick an option (merge method, base branch) and `space` toggles a checkbox (delete branch after merge).
+- `tab` moves the focus. `enter` presses the focused button and the default focus is Cancel, so an accidental `enter` runs nothing.
+
+## Safety
+
+- Terminal control characters in issue and PR text, comments, commit messages, branch names, file contents and CI logs are never interpreted; they are shown as visible text.
+- The read-only git calls that run in the background to refresh the screen use `core.fsmonitor=false` and `--no-optional-locks`, so repository config cannot run programs. `switch`, `pull` and `push` that you trigger run like plain git (hooks included).
+- Nothing is merged, closed, pushed, rerun, cancelled, dispatched or branched without a confirmation.
+
+## Other commands
+
+`asciicat term` runs a child command (for example Claude Code) in an embedded terminal beside repo and code info.
+
+## Development
 
 ```bash
-asciicat version   # version · commit · build date · Go version · OS/Arch
-asciicat --version # just the version
+make build      # bin/asciicat
+make test       # go test -race ./...
+make lint       # golangci-lint run
 ```
 
-Version values are not baked into the source; they are injected at build time via `ldflags` (`version`/`commit`/`date` in `cmd/version.go`). `make build`, GoReleaser, and the Dockerfile all fill them through the same path, so they always match the git tag and commit.
-
-## Test · Lint · Release
-
-```bash
-make test          # go test -race ./...
-make lint          # golangci-lint (.golangci.yml)
-make release-snapshot   # local GoReleaser snapshot
-```
-
-- **Tests:** the `RecordingReporter` in `internal/progress` (an event-recording Reporter) lets you assert a handler's progress events without a terminal. See `app/handler/handler_test.go` for happy-path and cancellation examples.
-- **CI:** `.github/workflows/ci.yml` runs build · test · coverage (Codecov) · lint on every push/PR.
-- **Release:** pushing a `v*` tag triggers `.github/workflows/release.yml`, which runs GoReleaser to produce multi-platform binaries, `.deb`/`.rpm`/`.apk` packages, and shell completion scripts (`.goreleaser.yaml`). The Homebrew tap is disabled via `skip_upload`; create an `OWNER/homebrew-tap` repo and enable it.
-- **Docker:** the `Dockerfile` builds a distroless (`nonroot`) static-binary image.
-
-  ```bash
-  docker build -t asciicat .
-  docker run --rm asciicat version
-  ```
-
-## Project Layout
-
-```
-.
-├── main.go                      # entry point — calls cmd.Execute()
-├── cmd/
-│   ├── root.go                  # root Cobra command
-│   ├── run.go                   # run subcommand + TTY detection / fallback
-│   └── version.go               # version subcommand + ldflags build metadata
-├── app/
-│   ├── app.go                   # app-wide state holder (placeholder)
-│   ├── handler/
-│   │   └── handler.go           # SampleHandler — demo pipeline logic
-│   └── client/
-│       └── client.go            # resty-based HTTP client wrapper
-├── internal/
-│   └── progress/
-│       ├── reporter.go          # Reporter / Handler interfaces, Step model
-│       ├── events.go            # Bubble Tea message types
-│       ├── plain.go             # PlainReporter — plain line output
-│       ├── tui.go               # Model (MVU) + TUIReporter — Bubble Tea TUI
-│       └── recording.go         # RecordingReporter — event-recording Reporter for tests
-├── Makefile                     # build/test/lint/release targets
-├── Dockerfile                   # distroless nonroot multi-stage image
-├── .goreleaser.yaml             # GoReleaser release config
-├── .golangci.yml                # golangci-lint config
-└── .github/workflows/           # ci.yml (build·test·lint) · release.yml (GoReleaser)
-```
-
-## Architecture
-
-### The Reporter abstraction
-
-Progress reporting is abstracted behind interfaces in `internal/progress/reporter.go`.
-
-```go
-type Reporter interface {
-    StartStep(name string, total int)
-    Advance()
-    CompleteStep()
-    Fail(err error)
-    Done()
-}
-
-type Handler interface {
-    Handle(ctx context.Context, r Reporter) error
-}
-```
-
-The `Handler` (work logic) only needs to know the `Reporter` interface. There are two implementations:
-
-- **`TUIReporter`** (`tui.go`): converts events into Bubble Tea messages and delivers them via `Program.Send()`. The handler runs in a separate goroutine while the TUI drives the Model-Update-View loop on the main goroutine.
-- **`PlainReporter`** (`plain.go`): translates the same calls into line output to an `io.Writer`, guarded by a mutex for concurrent calls.
-
-`cmd/run.go` picks and injects one of them based on whether stdout is a TTY, so adding a new output style (e.g. JSON logs) is just a matter of implementing `Reporter`.
-
-### Adding your own logic
-
-Use `SampleHandler` in `app/handler/handler.go` as a reference: write a handler that calls the `Reporter`, add a new subcommand under `cmd/`, and wire it up. If you need to call an external API, use the resty wrapper in `app/client`.
-
-```go
-client := client.NewClient("https://api.example.com")
-resp, err := client.R().Get("/v1/items")
-```
-
-## Key Dependencies
-
-| Package | Purpose |
-| --- | --- |
-| [spf13/cobra](https://github.com/spf13/cobra) | CLI command structure |
-| [charmbracelet/bubbletea](https://github.com/charmbracelet/bubbletea) | TUI framework (Elm/MVU architecture) |
-| [charmbracelet/bubbles](https://github.com/charmbracelet/bubbles) | spinner · progress bar components |
-| [charmbracelet/lipgloss](https://github.com/charmbracelet/lipgloss) | terminal styling |
-| [go-resty/resty](https://github.com/go-resty/resty) | HTTP client |
-| [mattn/go-isatty](https://github.com/mattn/go-isatty) | TTY detection |
-| [stretchr/testify](https://github.com/stretchr/testify) | test assertions |
-
-## Starting a new project from this template
-
-The module path is set to the placeholder `github.com/hillfolk/asciicat`. Replace `OWNER` (and optionally the repo/binary name) with your real values.
-
-```bash
-# Replace OWNER with your real GitHub user/org across the repo
-grep -rl 'hillfolk/asciicat' . --exclude-dir=.git | \
-  xargs sed -i 's#hillfolk/asciicat#myname/myapp#g'   # macOS: sed -i ''
-go mod tidy
-```
-
-Replacement targets: `go.mod`, every `.go` import, the `ldflags` package path in `.goreleaser.yaml`/`Dockerfile`/`Makefile`, and the Homebrew tap `owner`.
-
-Then:
-
-1. Update the `Use` / `Short` / `Long` descriptions in `cmd/root.go`.
-2. Replace `SampleHandler` with your real work logic.
-3. For releases, set up a `CODECOV_TOKEN` secret (optional) and an `OWNER/homebrew-tap` repo if you want Homebrew distribution.
+| Package | Role |
+|---|---|
+| `cmd` | Cobra root, `version`, `term`, startup checks |
+| `internal/safe` | Control-character cleaning for external strings |
+| `internal/cmdrun` | `gh`/`git` runner (`Runner`) and errors |
+| `internal/gh` | `gh` calls and JSON parsing |
+| `internal/gitinfo` | Read-only and mutating git calls |
+| `internal/ui` | Root model (tabs, help, status line) |
+| `internal/ui/kit` | Shared parts: list, split, confirm dialog, bulk runner |
+| `internal/ui/{code,issues,prs,actions}` | The tabs |
+| `internal/termui`, `internal/devterm` | For `asciicat term` |
