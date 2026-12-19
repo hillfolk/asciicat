@@ -66,7 +66,8 @@ func logText(e logEntry) string {
 	return logNotice + "\n" + strings.Join(lines, "\n")
 }
 
-// refreshPager loads the pager with the current job's log.
+// refreshPager loads the pager with the current job's log. Logs are
+// preformatted: one row per line, cut at the pane edge.
 func (t *tab) refreshPager() {
 	key, ok := t.curKey()
 	if !ok {
@@ -74,12 +75,12 @@ func (t *tab) refreshPager() {
 		return
 	}
 	if e, cached := t.logs[key]; cached {
-		t.pager.SetText(logText(e))
+		t.pager.SetPre(logText(e))
 		return
 	}
 	switch {
 	case t.live != nil && t.live.key == key:
-		t.pager.SetText(logText(t.live.entry))
+		t.pager.SetPre(logText(t.live.entry))
 	case t.logFailed[key]:
 		t.pager.SetText("불러오지 못했습니다. r 로 다시 시도합니다.")
 	default:

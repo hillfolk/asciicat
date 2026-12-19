@@ -211,7 +211,7 @@ func TestConfirmEscCancels(t *testing.T) {
 	_, done, cmd := c.Update(key("esc"))
 	assert.True(t, done)
 	assert.Nil(t, cmd)
-	assert.Contains(t, c.View(40), "p")
+	assert.Contains(t, c.View(40, 10), "p")
 }
 
 func TestPickMood(t *testing.T) {

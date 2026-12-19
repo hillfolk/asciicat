@@ -398,7 +398,7 @@ func (m Model) bodyLines(w, h int) []string {
 	var raw string
 	switch {
 	case m.confirm != nil:
-		raw = m.confirm.View(w)
+		raw = m.confirm.View(w, h)
 	case m.overlay != overlayNone:
 		raw = m.pager.View(w, h)
 	case len(m.tabs) > 0:

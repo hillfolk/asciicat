@@ -51,37 +51,91 @@ func (c Confirm) Update(msg tea.KeyMsg) (next Confirm, done bool, cmd tea.Cmd) {
 	return c, false, nil
 }
 
-// View renders the dialog box, each line at most w columns.
-func (c Confirm) View(w int) string {
-	if w <= 0 {
+// View renders the dialog in exactly h lines of at most w columns ("" when
+// either is 0). The prompt wraps to the dialog's inner width and a long choice
+// list scrolls with the cursor. When not everything fits, the buttons come
+// first, then the selected choice, the checkbox, the prompt, the other
+// choices and finally the blank separators.
+func (c Confirm) View(w, h int) string {
+	if w <= 0 || h <= 0 {
 		return ""
 	}
-	lines := []string{StyleTitle.Render(c.req.Prompt), ""}
-	for i, ch := range c.req.Choices {
-		mark := "( )"
-		if i == c.choice {
-			mark = "(•)"
-		}
-		lines = append(lines, mark+" "+ch)
+	// The border and its padding take 4 columns and 2 rows.
+	if w < 8 || h < 3 {
+		return strings.Join(FitLines(c.layout(w, h), w, h), "\n")
 	}
-	if c.req.Toggle != "" {
-		box := "[ ]"
-		if c.toggle {
-			box = "[x]"
-		}
-		lines = append(lines, box+" "+c.req.Toggle)
-	}
+	box := StyleBorder.Render(strings.Join(c.layout(w-4, h-2), "\n"))
+	return strings.Join(FitLines(strings.Split(box, "\n"), w, h), "\n")
+}
+
+// layout returns at most n content rows of at most w columns.
+func (c Confirm) layout(w, n int) []string {
 	run, cancel := "[ 실행 (y) ]", "[ 취소 (n) ]"
 	if c.focusRun {
 		run = StyleSelected.Render(run)
 	} else {
 		cancel = StyleSelected.Render(cancel)
 	}
-	lines = append(lines, "", run+"  "+cancel)
-	out := StyleBorder.MaxWidth(w).Render(strings.Join(lines, "\n"))
-	rows := strings.Split(out, "\n")
-	for i := range rows {
-		rows[i] = Truncate(rows[i], w)
+	buttons := Truncate(run+"  "+cancel, w)
+
+	var prompt []string
+	for _, ln := range strings.Split(c.req.Prompt, "\n") {
+		for _, row := range Wrap(ln, w) {
+			prompt = append(prompt, StyleTitle.Render(row))
+		}
 	}
-	return strings.Join(rows, "\n")
+	toggle := ""
+	if c.req.Toggle != "" {
+		box := "[ ]"
+		if c.toggle {
+			box = "[x]"
+		}
+		toggle = Truncate(box+" "+c.req.Toggle, w)
+	}
+
+	// Hand out the n rows by priority.
+	rem := n - 1 // the buttons
+	take := func(want int) int {
+		got := min(max(want, 0), max(rem, 0))
+		rem -= got
+		return got
+	}
+	nChoices := len(c.req.Choices)
+	sel := take(min(nChoices, 1))
+	tog := 0
+	if toggle != "" {
+		tog = take(1)
+	}
+	np := take(len(prompt))
+	k := sel + take(nChoices-sel) // rows for the choice window
+	gapA := 0
+	if np > 0 && k+tog > 0 {
+		gapA = take(1)
+	}
+	gapB := 0
+	if np+k+tog > 0 {
+		gapB = take(1)
+	}
+
+	rows := append([]string(nil), prompt[:np]...)
+	if gapA > 0 {
+		rows = append(rows, "")
+	}
+	if k > 0 {
+		start := min(max(c.choice-k/2, 0), nChoices-k)
+		for i := start; i < start+k; i++ {
+			mark := "( )"
+			if i == c.choice {
+				mark = "(•)"
+			}
+			rows = append(rows, Truncate(mark+" "+c.req.Choices[i], w))
+		}
+	}
+	if tog > 0 {
+		rows = append(rows, toggle)
+	}
+	if gapB > 0 {
+		rows = append(rows, "")
+	}
+	return append(rows, buttons)
 }
