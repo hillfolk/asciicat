@@ -48,7 +48,7 @@ nfpms:
   - id: packages
     package_name: asciicat
     maintainer: OWNER <owner@example.com>
-    description: A CLI application template with a Bubble Tea progress TUI.
+    description: Terminal GitHub viewer for the current repository.
     license: MIT
     formats:
       - deb
@@ -76,7 +76,7 @@ homebrew_casks:
       owner: OWNER
       name: homebrew-tap
     homepage: https://github.com/hillfolk/asciicat
-    description: A CLI application template with a Bubble Tea progress TUI.
+    description: Terminal GitHub viewer for the current repository.
     skip_upload: true
 
 checksum:

@@ -14,8 +14,8 @@ LDFLAGS := -s -w \
 build: ## Build the binary into bin/
 	go build -ldflags "$(LDFLAGS)" -o bin/$(BINARY) .
 
-run: ## Run the demo pipeline
-	go run . run
+run: ## Run the app
+	go run .
 
 test: ## Run tests with the race detector
 	go test -race ./...
