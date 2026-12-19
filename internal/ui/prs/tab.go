@@ -60,6 +60,7 @@ type tab struct {
 
 	list  kit.List
 	pager kit.Pager
+	bulk  kit.BulkState
 
 	filter      gh.PRFilter
 	focusDetail bool
@@ -82,7 +83,7 @@ type tab struct {
 
 // New builds the pull requests tab.
 func New(d kit.Deps) kit.Tab {
-	return &tab{
+	t := &tab{
 		d:          d,
 		inflight:   map[int]request{},
 		diffFlight: map[int]request{},
@@ -92,6 +93,8 @@ func New(d kit.Deps) kit.Tab {
 		failed:     map[int]bool{},
 		diffFailed: map[int]bool{},
 	}
+	t.list.Markable = true
+	return t
 }
 
 func (t *tab) Name() string { return "PR" }
@@ -99,7 +102,7 @@ func (t *tab) Name() string { return "PR" }
 func (t *tab) Deactivate() {}
 
 func (t *tab) Loading() bool {
-	return t.cancelList != nil || len(t.inflight) > 0 || len(t.diffFlight) > 0
+	return t.cancelList != nil || len(t.inflight) > 0 || len(t.diffFlight) > 0 || t.bulk.Running()
 }
 
 // CapturesInput is true while the user types a "/" filter.
@@ -109,7 +112,7 @@ func (t *tab) Hints() []kit.Hint {
 	return []kit.Hint{
 		{Key: "enter/esc", Label: "상세/목록"}, {Key: "h/l", Label: "하위 보기"},
 		{Key: "f", Label: "필터"}, {Key: "r", Label: "새로고침"}, {Key: "n", Label: "새 PR"},
-		{Key: "c", Label: "체크아웃"}, {Key: "m", Label: "머지"}, {Key: "C", Label: "코멘트"}, {Key: "o", Label: "브라우저"},
+		{Key: "c", Label: "체크아웃"}, {Key: "space", Label: "선택"}, {Key: "m", Label: "머지"}, {Key: "C", Label: "코멘트"}, {Key: "o", Label: "브라우저"},
 	}
 }
 
@@ -134,6 +137,8 @@ func (t *tab) Update(msg tea.Msg) (kit.Tab, tea.Cmd) {
 		return t, t.onDiff(msg)
 	case actionDoneMsg:
 		return t, t.onAction(msg)
+	case kit.BulkDoneMsg:
+		return t, t.onBulkDone(msg)
 	case kit.EditorDoneMsg:
 		return t, t.onEditorDone(msg)
 	case kit.ExecDoneMsg:
@@ -182,11 +187,17 @@ func (t *tab) updateKey(k tea.KeyMsg) tea.Cmd {
 	return t.syncSelection()
 }
 
-// escape: (1) a list filter is cleared by the list, (2) detail focus returns
-// to the list and cancels nothing, (3) a list load in flight is cancelled,
-// (4) else the selected PR's detail and diff loads are cancelled.
+// escape: (1) a list filter is cleared by the list, (2) a bulk run in flight
+// is cancelled, (3) detail focus returns to the list and cancels nothing,
+// (4) a list load in flight is cancelled, (5) else the selected PR's detail
+// and diff loads are cancelled.
 func (t *tab) escape(k tea.KeyMsg) tea.Cmd {
-	switch kit.NextEscStep(t.list.Update(k), t.focusDetail, t.cancelList != nil) {
+	handled := t.list.Update(k)
+	if !handled && t.bulk.Running() {
+		t.bulk.Cancel()
+		return kit.StatusCmd("일괄 작업을 취소합니다")
+	}
+	switch kit.NextEscStep(handled, t.focusDetail, t.cancelList != nil) {
 	case kit.EscFilter:
 		return t.syncSelection()
 	case kit.EscFocusList:
@@ -235,6 +246,14 @@ func (t *tab) actionKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	case "c", "m", "C", "o":
 	default:
 		return nil, false
+	}
+	if k.String() == "m" {
+		if t.bulk.Running() {
+			return kit.StatusErrCmd(kit.ErrBulkRunning), true
+		}
+		if len(t.list.Marked()) > 0 {
+			return t.bulkMergeKey(), true
+		}
 	}
 	n := t.sel
 	if n == 0 {
@@ -455,6 +474,24 @@ func (t *tab) onAction(m actionDoneMsg) tea.Cmd {
 	if m.refresh {
 		cmds = append(cmds, t.loadList())
 		cmds = append(cmds, t.reloadSelected(m.n)...)
+	}
+	return tea.Batch(cmds...)
+}
+
+// onBulkDone reports a finished bulk merge, drops the marks of the PRs that
+// were merged and reloads the list.
+func (t *tab) onBulkDone(m kit.BulkDoneMsg) tea.Cmd {
+	if m.Tag != tagBulkMerge {
+		return nil
+	}
+	t.bulk.End()
+	t.list.Unmark(m.Result.Done...)
+	st := kit.BulkStatus(m.Result)
+	cmds := []tea.Cmd{func() tea.Msg { return st }, t.loadList()}
+	for _, id := range m.Result.Done {
+		if n, err := strconv.Atoi(id); err == nil && n == t.sel {
+			cmds = append(cmds, t.reloadSelected(n)...)
+		}
 	}
 	return tea.Batch(cmds...)
 }

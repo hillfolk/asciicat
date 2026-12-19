@@ -75,10 +75,63 @@ func mergeRequest(d kit.Deps, pr gh.PR) (kit.ConfirmRequest, error) {
 	}, nil
 }
 
+// mergeFn is the call that merges PR n, shared by the single and bulk merge.
+func mergeFn(d kit.Deps, n int, m gh.MergeMethod, deleteBranch bool) func(ctx context.Context) error {
+	return func(ctx context.Context) error { return d.GH.MergePR(ctx, n, m, deleteBranch) }
+}
+
 // mergeCmd builds the command that merges PR n.
 func mergeCmd(d kit.Deps, n int, m gh.MergeMethod, deleteBranch bool) tea.Cmd {
 	done := actionDoneMsg{n: n, text: fmt.Sprintf("PR #%d 을 머지했습니다", n), refresh: true}
-	return runAction(done, func(ctx context.Context) error { return d.GH.MergePR(ctx, n, m, deleteBranch) })
+	return runAction(done, mergeFn(d, n, m, deleteBranch))
+}
+
+// tagBulkMerge tags the BulkDoneMsg of a bulk merge.
+const tagBulkMerge = "prs-merge"
+
+// bulkMergeKey asks for the merge method, then merges every marked PR that is
+// still open with it. The list's state is used; nothing is fetched.
+func (t *tab) bulkMergeKey() tea.Cmd {
+	methods := t.d.Repo.MergeMethods
+	if len(methods) == 0 {
+		return kit.StatusErrCmd(errNoMergeMethod)
+	}
+	var items []kit.BulkItem
+	excluded := 0
+	for _, r := range t.list.Marked() {
+		n, err := strconv.Atoi(r.ID)
+		if err != nil || t.summary[n].State != "OPEN" {
+			excluded++
+			continue
+		}
+		items = append(items, kit.BulkItem{ID: r.ID, Label: fmt.Sprintf("#%d", n)})
+	}
+	if len(items) == 0 {
+		return kit.StatusErrCmd(errNotOpen)
+	}
+	choices := make([]string, len(methods))
+	for i, m := range methods {
+		choices[i] = mergeLabel(m)
+	}
+	return kit.ConfirmCmd(kit.ConfirmRequest{
+		Prompt:  kit.BulkPrompt("PR 머지", items, excluded),
+		Choices: choices,
+		Toggle:  "머지 후 브랜치 삭제",
+		Run: func(choice int, deleteBranch bool) tea.Cmd {
+			if choice < 0 || choice >= len(methods) {
+				return nil
+			}
+			return t.bulk.Start(func(ctx context.Context) tea.Cmd {
+				return kit.RunBulk(ctx, tagBulkMerge, items, func(ctx context.Context, id string) error {
+					n, err := strconv.Atoi(id)
+					if err != nil {
+						return err
+					}
+					return mergeFn(t.d, n, methods[choice], deleteBranch)(ctx)
+				})
+			})
+		},
+	})
 }
 
 // checkoutCmd checks out PR n and tells the root the branch changed.

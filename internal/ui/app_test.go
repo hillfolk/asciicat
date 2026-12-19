@@ -191,6 +191,23 @@ func TestErrorStatusPersists(t *testing.T) {
 	assert.Error(t, m.Err())
 }
 
+func TestBulkStatusShowsTextAndFullErr(t *testing.T) {
+	m, _ := newModel(t, nil)
+	st := kit.BulkStatus(kit.BulkResult{
+		Done:   []string{"1"},
+		Failed: []string{"2", "3"},
+		Errs:   map[string]error{"2": errors.New("boom two"), "3": errors.New("boom three")},
+		Labels: map[string]string{"2": "#42", "3": "#43"},
+	})
+	m = send(m, st)
+	assert.Contains(t, m.View(), "3건 중 성공 1, 실패 2")
+	assert.NotContains(t, m.View(), "#43: boom three")
+	assert.True(t, m.statusErr)
+	m = send(m, key("e"))
+	assert.Contains(t, m.View(), "#42: boom two")
+	assert.Contains(t, m.View(), "#43: boom three")
+}
+
 func TestErrorKeyWithoutErrorDoesNothing(t *testing.T) {
 	m, _ := newModel(t, nil)
 	before := m.View()

@@ -2,6 +2,7 @@ package issues
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 
@@ -37,10 +38,51 @@ func closeRequest(d kit.Deps, n int, title string) kit.ConfirmRequest {
 	}
 }
 
+// closeFn is the call that closes issue n, shared by the single and bulk close.
+func closeFn(d kit.Deps, n int) func(ctx context.Context) error {
+	return func(ctx context.Context) error { return d.GH.CloseIssue(ctx, n) }
+}
+
 // closeCmd builds the command that closes issue n.
 func closeCmd(d kit.Deps, n int) tea.Cmd {
 	done := actionDoneMsg{n: n, text: fmt.Sprintf("이슈 #%d 을 닫았습니다", n), refresh: true}
-	return runAction(done, func(ctx context.Context) error { return d.GH.CloseIssue(ctx, n) })
+	return runAction(done, closeFn(d, n))
+}
+
+// tagBulkClose tags the BulkDoneMsg of a bulk close.
+const tagBulkClose = "issues-close"
+
+var errNothingToClose = errors.New("닫을 수 있는 열린 이슈가 없습니다")
+
+// bulkCloseKey asks before closing every marked issue that is still open.
+func (t *tab) bulkCloseKey() tea.Cmd {
+	var items []kit.BulkItem
+	excluded := 0
+	for _, r := range t.list.Marked() {
+		n, err := strconv.Atoi(r.ID)
+		if err != nil || t.summary[n].State != "OPEN" {
+			excluded++
+			continue
+		}
+		items = append(items, kit.BulkItem{ID: r.ID, Label: fmt.Sprintf("#%d", n)})
+	}
+	if len(items) == 0 {
+		return kit.StatusErrCmd(errNothingToClose)
+	}
+	return kit.ConfirmCmd(kit.ConfirmRequest{
+		Prompt: kit.BulkPrompt("이슈 닫기", items, excluded),
+		Run: func(int, bool) tea.Cmd {
+			return t.bulk.Start(func(ctx context.Context) tea.Cmd {
+				return kit.RunBulk(ctx, tagBulkClose, items, func(ctx context.Context, id string) error {
+					n, err := strconv.Atoi(id)
+					if err != nil {
+						return err
+					}
+					return closeFn(t.d, n)(ctx)
+				})
+			})
+		},
+	})
 }
 
 // commentCmd posts the file's contents as a comment on issue n and deletes the

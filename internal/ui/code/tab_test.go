@@ -581,3 +581,12 @@ func TestRemoteBranchRowIsDimWithPlainText(t *testing.T) {
 		assert.Equal(t, r.ID == "origin/only-remote", r.Dim, r.ID)
 	}
 }
+
+func TestCodeTabIgnoresMarkKeys(t *testing.T) {
+	var l kit.List
+	l.SetRows([]kit.Row{{ID: "a", Text: "a"}})
+	assert.False(t, l.Update(tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}}))
+	assert.False(t, l.Update(tea.KeyMsg{Type: tea.KeyCtrlA}))
+	assert.Empty(t, l.Marked())
+	assert.False(t, New(kit.Deps{}).(*tab).list.Markable)
+}

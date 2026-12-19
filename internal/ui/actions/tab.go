@@ -86,6 +86,7 @@ type tab struct {
 
 	list  kit.List
 	pager kit.Pager
+	bulk  kit.BulkState // marks and bulk runs live at the run-list level only
 
 	filter gh.RunFilter // the filter the shown list was loaded with
 	want   gh.RunFilter // the filter the user asked for; becomes filter on success
@@ -117,7 +118,7 @@ type tab struct {
 
 // New builds the actions tab.
 func New(d kit.Deps) kit.Tab {
-	return &tab{
+	t := &tab{
 		d: d,
 		tick: func(gen int) tea.Cmd {
 			return tea.Tick(RefreshInterval, func(time.Time) tea.Msg { return tickMsg{gen: gen} })
@@ -131,12 +132,14 @@ func New(d kit.Deps) kit.Tab {
 		logFlight:  map[logKey]request{},
 		logFailed:  map[logKey]bool{},
 	}
+	t.list.Markable = true
+	return t
 }
 
 func (t *tab) Name() string { return "액션" }
 
 func (t *tab) Loading() bool {
-	return t.cancelList != nil || len(t.jobFlight) > 0 || len(t.logFlight) > 0
+	return t.cancelList != nil || len(t.jobFlight) > 0 || len(t.logFlight) > 0 || t.bulk.Running()
 }
 
 // CapturesInput is true while the user types a "/" filter.
@@ -145,7 +148,7 @@ func (t *tab) CapturesInput() bool { return t.list.Filtering() }
 func (t *tab) Hints() []kit.Hint {
 	return []kit.Hint{
 		{Key: "enter/esc", Label: "들어가기/뒤로"}, {Key: "f", Label: "필터"}, {Key: "r", Label: "새로고침"},
-		{Key: "R", Label: "재실행"}, {Key: "x", Label: "취소"}, {Key: "w", Label: "워크플로 실행"}, {Key: "o", Label: "브라우저"},
+		{Key: "space", Label: "선택"}, {Key: "R", Label: "재실행"}, {Key: "x", Label: "취소"}, {Key: "w", Label: "워크플로 실행"}, {Key: "o", Label: "브라우저"},
 	}
 }
 
@@ -180,6 +183,8 @@ func (t *tab) Update(msg tea.Msg) (kit.Tab, tea.Cmd) {
 		return t, t.onTick(msg)
 	case actionDoneMsg:
 		return t, t.onAction(msg)
+	case kit.BulkDoneMsg:
+		return t, t.onBulkDone(msg)
 	}
 	return t, nil
 }
@@ -238,8 +243,12 @@ func (t *tab) jobsKey(k tea.KeyMsg) tea.Cmd {
 }
 
 // escape walks back one level; at the top it follows kit.NextEscStep: the list
-// filter, then an in-flight list load, then the selected run's job load.
+// filter, then an in-flight bulk run, then an in-flight list load, then the
+// selected run's job load. A bulk run is cancelled before a level is left.
 func (t *tab) escape(k tea.KeyMsg) tea.Cmd {
+	if t.level != lvlRuns && t.bulk.Running() {
+		return t.cancelBulk()
+	}
 	switch t.level {
 	case lvlLog:
 		t.leaveLog()
@@ -249,7 +258,11 @@ func (t *tab) escape(k tea.KeyMsg) tea.Cmd {
 		t.level = lvlRuns
 		return nil
 	}
-	switch kit.NextEscStep(t.list.Update(k), false, t.cancelList != nil) {
+	handled := t.list.Update(k)
+	if !handled && t.bulk.Running() {
+		return t.cancelBulk()
+	}
+	switch kit.NextEscStep(handled, false, t.cancelList != nil) {
 	case kit.EscFilter:
 		return t.syncSelection()
 	case kit.EscCancelList:
@@ -279,6 +292,14 @@ func (t *tab) actionKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	case "R", "x", "o":
 	default:
 		return nil, false
+	}
+	if k.String() == "R" || k.String() == "x" {
+		if t.bulk.Running() {
+			return kit.StatusErrCmd(kit.ErrBulkRunning), true
+		}
+		if t.level == lvlRuns && len(t.list.Marked()) > 0 {
+			return t.bulkKey(k.String() == "R"), true
+		}
 	}
 	run, ok := t.runs[t.sel]
 	if !ok {
@@ -632,6 +653,29 @@ func (t *tab) onAction(m actionDoneMsg) tea.Cmd {
 		cmds = append(cmds, t.loadList())
 		if m.run != 0 && m.run == t.sel {
 			cmds = append(cmds, t.loadJobs(m.run))
+		}
+	}
+	return tea.Batch(cmds...)
+}
+
+func (t *tab) cancelBulk() tea.Cmd {
+	t.bulk.Cancel()
+	return kit.StatusCmd("일괄 작업을 취소합니다")
+}
+
+// onBulkDone reports a finished bulk action, drops the marks of the runs it
+// handled and reloads the list (and the jobs of the selected run).
+func (t *tab) onBulkDone(m kit.BulkDoneMsg) tea.Cmd {
+	if m.Tag != tagBulkRerun && m.Tag != tagBulkCancel {
+		return nil
+	}
+	t.bulk.End()
+	t.list.Unmark(m.Result.Done...)
+	st := kit.BulkStatus(m.Result)
+	cmds := []tea.Cmd{func() tea.Msg { return st }, t.loadList()}
+	for _, id := range m.Result.Done {
+		if n, err := strconv.ParseInt(id, 10, 64); err == nil && n == t.sel && t.sel != 0 {
+			cmds = append(cmds, t.loadJobs(n))
 		}
 	}
 	return tea.Batch(cmds...)

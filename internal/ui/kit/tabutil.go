@@ -2,6 +2,7 @@ package kit
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strconv"
 	"strings"
@@ -138,4 +139,43 @@ func RunWithTimeout(d time.Duration, fn func(ctx context.Context) error) error {
 	ctx, cancel := context.WithTimeout(context.Background(), d)
 	defer cancel()
 	return fn(ctx)
+}
+
+// ErrBulkRunning is reported when an action is started while a bulk run is in flight.
+var ErrBulkRunning = errors.New("일괄 작업이 진행 중입니다")
+
+// BulkState is a tab's handle on its in-flight bulk run: it makes the tab
+// report Loading, refuses a second destructive action and lets esc cancel.
+type BulkState struct{ cancel context.CancelFunc }
+
+// Running reports whether a bulk run is in flight.
+func (b *BulkState) Running() bool { return b.cancel != nil }
+
+// Begin starts a bulk run and returns the context to hand to RunBulk.
+func (b *BulkState) Begin() context.Context {
+	ctx, cancel := context.WithCancel(context.Background())
+	b.cancel = cancel
+	return ctx
+}
+
+// Cancel aborts the run; the tab still receives its BulkDoneMsg.
+func (b *BulkState) Cancel() {
+	if b.cancel != nil {
+		b.cancel()
+	}
+}
+
+// End releases the run's context once its BulkDoneMsg arrived.
+func (b *BulkState) End() {
+	b.Cancel()
+	b.cancel = nil
+}
+
+// Start wraps run, the cmd builder of a confirmed bulk action: it refuses when
+// a run is already in flight, else marks one begun and hands run its context.
+func (b *BulkState) Start(run func(ctx context.Context) tea.Cmd) tea.Cmd {
+	if b.Running() {
+		return StatusErrCmd(ErrBulkRunning)
+	}
+	return run(b.Begin())
 }

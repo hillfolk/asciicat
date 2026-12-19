@@ -1,6 +1,7 @@
 package kit
 
 import (
+	"fmt"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -22,6 +23,78 @@ type List struct {
 	offset    int
 	filter    string
 	filtering bool
+
+	// Markable turns on multi-select: space toggles the current row, ctrl+a
+	// marks every visible row and u clears all marks. Off by default.
+	Markable bool
+	marks    map[string]bool
+}
+
+// markPrefix is shown before marked rows; unmarked rows get blanks of equal width.
+const (
+	markPrefix   = "◉ "
+	unmarkPrefix = "  "
+)
+
+// Marked returns the marked rows in list order, including rows a filter hides.
+func (l *List) Marked() []Row {
+	var out []Row
+	for _, r := range l.rows {
+		if l.marks[r.ID] {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// ClearMarks removes every mark.
+func (l *List) ClearMarks() { l.marks = nil }
+
+// Unmark removes the marks of the given row IDs.
+func (l *List) Unmark(ids ...string) {
+	for _, id := range ids {
+		delete(l.marks, id)
+	}
+}
+
+func (l *List) toggleMark() {
+	r, ok := l.Selected()
+	if !ok {
+		return
+	}
+	if l.marks == nil {
+		l.marks = map[string]bool{}
+	}
+	if l.marks[r.ID] {
+		delete(l.marks, r.ID)
+		return
+	}
+	l.marks[r.ID] = true
+}
+
+func (l *List) markVisible() {
+	if l.marks == nil {
+		l.marks = map[string]bool{}
+	}
+	for _, r := range l.visible {
+		l.marks[r.ID] = true
+	}
+}
+
+// dropStaleMarks forgets marks whose rows no longer exist.
+func (l *List) dropStaleMarks() {
+	if len(l.marks) == 0 {
+		return
+	}
+	present := make(map[string]bool, len(l.rows))
+	for _, r := range l.rows {
+		present[r.ID] = true
+	}
+	for id := range l.marks {
+		if !present[id] {
+			delete(l.marks, id)
+		}
+	}
 }
 
 // SetRows replaces the rows, keeping the cursor on the same ID when it still exists.
@@ -31,6 +104,7 @@ func (l *List) SetRows(rows []Row) {
 		id = r.ID
 	}
 	l.rows = rows
+	l.dropStaleMarks()
 	l.refilter()
 	l.cursor = 0
 	for i, r := range l.visible {
@@ -83,6 +157,21 @@ func (l *List) Update(msg tea.KeyMsg) (handled bool) {
 		l.cursor = max(len(l.visible)-1, 0)
 	case "/":
 		l.filtering = true
+	case " ", "space":
+		if !l.Markable {
+			return false
+		}
+		l.toggleMark()
+	case "ctrl+a":
+		if !l.Markable {
+			return false
+		}
+		l.markVisible()
+	case "u":
+		if !l.Markable {
+			return false
+		}
+		l.ClearMarks()
 	case "esc":
 		if l.filter == "" {
 			return false
@@ -128,6 +217,9 @@ func (l *List) View(title string, w, h int, focused bool, empty string) string {
 	if w <= 0 || h <= 0 {
 		return ""
 	}
+	if n := len(l.marks); n > 0 {
+		title += fmt.Sprintf(" 선택 %d", n)
+	}
 	head := StyleTitle.Render(title)
 	if l.filtering || l.filter != "" {
 		head += " /" + l.filter
@@ -159,8 +251,17 @@ func (l *List) renderRow(r Row, w int, selected, focused bool) string {
 	if r.Mark != "" {
 		mark = " " + r.Mark
 	}
-	text := Truncate(r.Text, max(w-lipgloss.Width(mark), 0))
-	line := PadRight(text, w-lipgloss.Width(mark)) + mark
+	prefix := ""
+	if len(l.marks) > 0 {
+		prefix = unmarkPrefix
+		if l.marks[r.ID] {
+			prefix = markPrefix
+		}
+	}
+	room := max(w-lipgloss.Width(prefix), 0)
+	text := Truncate(r.Text, max(room-lipgloss.Width(mark), 0))
+	line := prefix + PadRight(text, room-lipgloss.Width(mark)) + mark
+	line = Truncate(line, w)
 	switch {
 	case selected && focused:
 		return StyleSelected.Render(line)

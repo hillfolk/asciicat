@@ -56,9 +56,14 @@ func rerunRequest(d kit.Deps, run gh.Run) kit.ConfirmRequest {
 	return req
 }
 
+// rerunFn is the call that reruns run id, shared by the single and bulk rerun.
+func rerunFn(d kit.Deps, id int64, failedOnly bool) func(ctx context.Context) error {
+	return func(ctx context.Context) error { return d.GH.RerunRun(ctx, id, failedOnly) }
+}
+
 func rerunCmd(d kit.Deps, run gh.Run, failedOnly bool) tea.Cmd {
 	done := actionDoneMsg{run: run.ID, text: fmt.Sprintf("실행 #%d 을 재실행했습니다", run.Number), refresh: true}
-	return runAction(done, func(ctx context.Context) error { return d.GH.RerunRun(ctx, run.ID, failedOnly) })
+	return runAction(done, rerunFn(d, run.ID, failedOnly))
 }
 
 // cancelRequest asks before cancelling run; the caller checks run.Active().
@@ -69,9 +74,72 @@ func cancelRequest(d kit.Deps, run gh.Run) kit.ConfirmRequest {
 	}
 }
 
+// cancelFn is the call that cancels run id, shared by the single and bulk cancel.
+func cancelFn(d kit.Deps, id int64) func(ctx context.Context) error {
+	return func(ctx context.Context) error { return d.GH.CancelRun(ctx, id) }
+}
+
 func cancelCmd(d kit.Deps, run gh.Run) tea.Cmd {
 	done := actionDoneMsg{run: run.ID, text: fmt.Sprintf("실행 #%d 을 취소했습니다", run.Number), refresh: true}
-	return runAction(done, func(ctx context.Context) error { return d.GH.CancelRun(ctx, run.ID) })
+	return runAction(done, cancelFn(d, run.ID))
+}
+
+// Tags of the BulkDoneMsg of each bulk action.
+const (
+	tagBulkRerun  = "actions-rerun"
+	tagBulkCancel = "actions-cancel"
+)
+
+// bulkKey asks before rerunning (rerun) or cancelling the marked runs. Only
+// the runs' list data is used: cancel skips runs that are not Active.
+func (t *tab) bulkKey(rerun bool) tea.Cmd {
+	var items []kit.BulkItem
+	excluded, anyFailed := 0, false
+	failed := map[string]bool{}
+	for _, r := range t.list.Marked() {
+		id, err := strconv.ParseInt(r.ID, 10, 64)
+		run, ok := t.runs[id]
+		if err != nil || !ok || (!rerun && !run.Active()) {
+			excluded++
+			continue
+		}
+		items = append(items, kit.BulkItem{ID: r.ID, Label: fmt.Sprintf("#%d", run.Number)})
+		if run.Conclusion == "failure" {
+			failed[r.ID] = true
+			anyFailed = true
+		}
+	}
+	if len(items) == 0 {
+		return kit.StatusErrCmd(errNotActive)
+	}
+	req := kit.ConfirmRequest{}
+	tag, call := tagBulkCancel, func(id int64, _ bool) func(context.Context) error { return cancelFn(t.d, id) }
+	if rerun {
+		tag, call = tagBulkRerun, func(id int64, failedOnly bool) func(context.Context) error { return rerunFn(t.d, id, failedOnly) }
+		req.Prompt = kit.BulkPrompt("재실행", items, excluded)
+		if anyFailed {
+			req.Choices = []string{"실패한 잡만", "전체"}
+		}
+	} else {
+		req.Prompt = kit.BulkPrompt("실행 취소", items, excluded)
+	}
+	req.Run = func(choice int, _ bool) tea.Cmd {
+		if choice < 0 || (len(req.Choices) > 0 && choice >= len(req.Choices)) {
+			return nil
+		}
+		failedOnly := len(req.Choices) > 0 && choice == 0
+		return t.bulk.Start(func(ctx context.Context) tea.Cmd {
+			return kit.RunBulk(ctx, tag, items, func(ctx context.Context, id string) error {
+				n, err := strconv.ParseInt(id, 10, 64)
+				if err != nil {
+					return err
+				}
+				// --failed on a run that did not fail is an error: rerun it whole.
+				return call(n, failedOnly && failed[id])(ctx)
+			})
+		})
+	}
+	return kit.ConfirmCmd(req)
 }
 
 // openCmd opens run id in the browser.
