@@ -1,11 +1,13 @@
 package kit
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/stretchr/testify/assert"
@@ -94,4 +96,25 @@ func TestStatusAndConfirmCmds(t *testing.T) {
 	assert.Equal(t, StatusMsg{Err: err}, StatusErrCmd(err)())
 	r := ConfirmRequest{Prompt: "p"}
 	assert.Equal(t, r, ConfirmCmd(r)())
+}
+
+func TestRunWithTimeout(t *testing.T) {
+	sentinel := errors.New("boom")
+	var got context.Context
+	err := RunWithTimeout(time.Minute, func(ctx context.Context) error {
+		got = ctx
+		dl, ok := ctx.Deadline()
+		assert.True(t, ok)
+		assert.WithinDuration(t, time.Now().Add(time.Minute), dl, 5*time.Second)
+		return sentinel
+	})
+	assert.ErrorIs(t, err, sentinel)
+	assert.Error(t, got.Err(), "context is cancelled once fn returns")
+
+	err = RunWithTimeout(10*time.Millisecond, func(ctx context.Context) error {
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.NoError(t, RunWithTimeout(time.Second, func(context.Context) error { return nil }))
 }

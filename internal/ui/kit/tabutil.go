@@ -1,9 +1,11 @@
 package kit
 
 import (
+	"context"
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -128,4 +130,12 @@ func StatusErrCmd(err error) tea.Cmd {
 // ConfirmCmd asks the root to show r.
 func ConfirmCmd(r ConfirmRequest) tea.Cmd {
 	return func() tea.Msg { return r }
+}
+
+// RunWithTimeout runs fn under a context that expires after d and is
+// cancelled when fn returns. Tabs call it from inside a tea.Cmd.
+func RunWithTimeout(d time.Duration, fn func(ctx context.Context) error) error {
+	ctx, cancel := context.WithTimeout(context.Background(), d)
+	defer cancel()
+	return fn(ctx)
 }

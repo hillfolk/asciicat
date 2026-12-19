@@ -3,7 +3,6 @@ package issues
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -24,9 +23,7 @@ type actionDoneMsg struct {
 // runAction runs fn in a tea.Cmd under its own timeout and wraps the result.
 func runAction(done actionDoneMsg, fn func(ctx context.Context) error) tea.Cmd {
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), kit.QueryTimeout)
-		defer cancel()
-		done.err = fn(ctx)
+		done.err = kit.RunWithTimeout(kit.QueryTimeout, fn)
 		return done
 	}
 }
@@ -51,7 +48,7 @@ func closeCmd(d kit.Deps, n int) tea.Cmd {
 func commentCmd(d kit.Deps, n int, path string) tea.Cmd {
 	done := actionDoneMsg{n: n, text: fmt.Sprintf("이슈 #%d 에 코멘트를 남겼습니다", n), refresh: true}
 	return runAction(done, func(ctx context.Context) error {
-		defer func() { _ = os.Remove(path) }()
+		defer kit.RemoveTemp(path)
 		return d.GH.CommentIssue(ctx, n, path)
 	})
 }
