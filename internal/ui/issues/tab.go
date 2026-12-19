@@ -7,6 +7,7 @@ package issues
 
 import (
 	"context"
+	"os"
 	"strconv"
 	"strings"
 
@@ -136,14 +137,7 @@ func (t *tab) updateKey(k tea.KeyMsg) tea.Cmd {
 		return t.syncSelection()
 	}
 	if k.String() == "esc" {
-		switch {
-		case t.Loading():
-			t.cancelAll()
-			return status("불러오기를 취소했습니다")
-		case t.focusDetail:
-			t.focusDetail = false
-			return nil
-		}
+		return t.escape(k)
 	}
 	if cmd, ok := t.actionKey(k); ok {
 		return cmd
@@ -168,6 +162,30 @@ func (t *tab) updateKey(k tea.KeyMsg) tea.Cmd {
 	}
 	t.list.Update(k)
 	return t.syncSelection()
+}
+
+// escape: (1) a list filter is cleared by the list, (2) detail focus returns
+// to the list and cancels nothing, (3) a list load in flight is cancelled,
+// (4) else the selected issue's detail load is cancelled.
+func (t *tab) escape(k tea.KeyMsg) tea.Cmd {
+	switch {
+	case t.list.Update(k):
+		return t.syncSelection()
+	case t.focusDetail:
+		t.focusDetail = false
+	case t.cancelList != nil:
+		t.cancelListLoad()
+		return status("불러오기를 취소했습니다")
+	default:
+		if req, ok := t.inflight[t.sel]; ok {
+			req.cancel()
+			delete(t.inflight, t.sel)
+			t.failed[t.sel] = true
+			t.refreshPager()
+			return status("불러오기를 취소했습니다")
+		}
+	}
+	return nil
 }
 
 // actionKey handles the keys that do something to the list or the selected issue.
@@ -261,19 +279,11 @@ func (t *tab) loadDetail(n int) tea.Cmd {
 	}
 }
 
-// cancelAll aborts every in-flight load; their late results are dropped.
-func (t *tab) cancelAll() {
-	if t.cancelList != nil {
-		t.cancelList()
-		t.cancelList = nil
-		t.listGen++
-	}
-	for n, req := range t.inflight {
-		req.cancel()
-		t.failed[n] = true
-	}
-	t.inflight = map[int]detailReq{}
-	t.refreshPager()
+// cancelListLoad aborts the list load; its late result is dropped.
+func (t *tab) cancelListLoad() {
+	t.cancelList()
+	t.cancelList = nil
+	t.listGen++
 }
 
 func (t *tab) onList(m listMsg) tea.Cmd {
@@ -327,9 +337,11 @@ func (t *tab) onEditorDone(m kit.EditorDoneMsg) tea.Cmd {
 	}
 	n, err := strconv.Atoi(rest)
 	if err != nil {
+		removeTemp(m.Path)
 		return nil
 	}
 	if m.Err != nil {
+		removeTemp(m.Path)
 		return statusErr(m.Err)
 	}
 	if m.Path == "" {
@@ -355,6 +367,13 @@ func (t *tab) onAction(m actionDoneMsg) tea.Cmd {
 		t.refreshIfSelected(m.n)
 	}
 	return tea.Batch(cmds...)
+}
+
+// removeTemp deletes a comment temp file this tab owns but will not post.
+func removeTemp(path string) {
+	if path != "" {
+		_ = os.Remove(path)
+	}
 }
 
 func status(text string) tea.Cmd {

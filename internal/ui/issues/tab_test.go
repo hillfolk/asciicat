@@ -486,3 +486,66 @@ func TestHintsAndName(t *testing.T) {
 	assert.Equal(t, "이슈", e.t.Name())
 	assert.NotEmpty(t, e.t.Hints())
 }
+
+func TestViewZeroWidthKeepsHeight(t *testing.T) {
+	e := newEnv(t)
+	e.load(t)
+	for _, sz := range [][2]int{{0, 5}, {-3, 4}, {0, 1}} {
+		assert.Len(t, strings.Split(e.t.View(sz[0], sz[1]), "\n"), sz[1], "%v", sz)
+	}
+}
+
+func TestEscInDetailReturnsToListWithoutCancelling(t *testing.T) {
+	e := newEnv(t)
+	msgs := flatten(e.t.Activate())
+	_, c7 := e.t.Update(msgs[0])
+	pending7 := flatten(c7) // detail load for 7 stays in flight
+	require.NotEmpty(t, pending7)
+	require.True(t, e.t.Loading())
+
+	e.t.Update(key("enter"))
+	e.t.Update(key("esc"))
+	assert.True(t, e.t.Loading(), "esc from the detail pane must not cancel the load")
+	assert.Contains(t, e.t.View(80, 20), "#8 Eight title", "focus is back on the list")
+
+	for _, m := range pending7 {
+		e.t.Update(m)
+	}
+	e.t.Update(key("enter"))
+	assert.Contains(t, e.t.View(80, 20), "BODY-SEVEN")
+}
+
+func TestEscInListCancelsSelectedDetailLoad(t *testing.T) {
+	e := newEnv(t)
+	msgs := flatten(e.t.Activate())
+	_, c7 := e.t.Update(msgs[0])
+	pending7 := flatten(c7)
+	e.t.Update(key("esc"))
+	assert.False(t, e.t.Loading())
+	for _, m := range pending7 {
+		e.t.Update(m)
+	}
+	assert.NotContains(t, e.t.View(120, 30), "BODY-SEVEN")
+}
+
+func TestEditorErrRemovesTempFile(t *testing.T) {
+	for _, tag := range []string{"issue-comment:7", "issue-comment:xyz"} {
+		e := newEnv(t)
+		e.load(t)
+		p := filepath.Join(t.TempDir(), "c.md")
+		require.NoError(t, os.WriteFile(p, []byte("hi"), 0o600))
+		before := len(e.f.Calls())
+		drain(t, e.t, func() tea.Msg { return kit.EditorDoneMsg{Tag: tag, Path: p, Err: errors.New("x")} })
+		_, err := os.Stat(p)
+		assert.True(t, os.IsNotExist(err), tag)
+		assert.Equal(t, before, len(e.f.Calls()))
+	}
+	// unparseable number without an error
+	e := newEnv(t)
+	e.load(t)
+	p := filepath.Join(t.TempDir(), "c.md")
+	require.NoError(t, os.WriteFile(p, []byte("hi"), 0o600))
+	drain(t, e.t, func() tea.Msg { return kit.EditorDoneMsg{Tag: "issue-comment:xyz", Path: p} })
+	_, err := os.Stat(p)
+	assert.True(t, os.IsNotExist(err))
+}

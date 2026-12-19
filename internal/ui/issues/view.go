@@ -61,8 +61,11 @@ func commentsText(is gh.Issue) string {
 
 // View renders exactly h lines of at most w columns.
 func (t *tab) View(w, h int) string {
-	if w <= 0 || h <= 0 {
+	if h <= 0 {
 		return ""
+	}
+	if w <= 0 {
+		return strings.Repeat("\n", h-1) // h empty lines
 	}
 	sp := kit.ComputeSplit(w, h)
 	if !sp.Wide {
