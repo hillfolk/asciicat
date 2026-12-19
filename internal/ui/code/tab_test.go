@@ -212,11 +212,15 @@ func TestSectionsCycle(t *testing.T) {
 	e.press(t, "l")
 	assert.Contains(t, e.view(120, 20), "파일 (3)")
 	e.press(t, "l")
+	assert.Contains(t, e.view(120, 20), "워크트리 (")
+	e.press(t, "l")
 	assert.Contains(t, e.view(120, 20), "그래프 (")
 	e.press(t, "l")
 	assert.Contains(t, e.view(120, 20), "브랜치 (4)")
 	e.press(t, "h")
 	assert.Contains(t, e.view(120, 20), "그래프 (")
+	e.press(t, "h")
+	assert.Contains(t, e.view(120, 20), "워크트리 (")
 	e.press(t, "h")
 	assert.Contains(t, e.view(120, 20), "파일 (3)")
 	// h/l also switch the section while the detail has focus
@@ -587,11 +591,16 @@ func TestRemoteBranchRowIsDimWithPlainText(t *testing.T) {
 	}
 }
 
-func TestCodeTabIgnoresMarkKeys(t *testing.T) {
+func TestMarkKeysWorkOnlyInTheBranchSection(t *testing.T) {
 	var l kit.List
 	l.SetRows([]kit.Row{{ID: "a", Text: "a"}})
 	assert.False(t, l.Update(tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}}))
 	assert.False(t, l.Update(tea.KeyMsg{Type: tea.KeyCtrlA}))
 	assert.Empty(t, l.Marked())
-	assert.False(t, New(kit.Deps{}).(*tab).list.Markable)
+	tb := New(kit.Deps{}).(*tab)
+	assert.True(t, tb.list.Markable, "branches can be marked for a bulk delete")
+	for sec := secChanged; sec < numSections; sec++ {
+		tb.setSection(sec)
+		assert.False(t, tb.list.Markable, "section %d", sec)
+	}
 }

@@ -14,9 +14,9 @@ import (
 	"github.com/hillfolk/asciicat/internal/ui/kit"
 )
 
-var sectionNames = [numSections]string{"브랜치", "변경 파일", "커밋", "파일", "그래프"}
+var sectionNames = [numSections]string{"브랜치", "변경 파일", "커밋", "파일", "워크트리", "그래프"}
 
-var emptyTexts = [numSections]string{"브랜치 없음", "변경 없음", "커밋 없음", "파일 없음", "커밋 없음"}
+var emptyTexts = [numSections]string{"브랜치 없음", "변경 없음", "커밋 없음", "파일 없음", "워크트리 없음", "커밋 없음"}
 
 const untrackedCode = "??"
 
@@ -38,7 +38,9 @@ func (t *tab) rows() []kit.Row {
 	switch t.section {
 	case secBranch:
 		for _, b := range t.branches {
-			rows = append(rows, branchRow(b))
+			r := branchRow(b)
+			r.Mark = mergedLabel(t.merged.kind(b))
+			rows = append(rows, r)
 		}
 	case secChanged:
 		for _, s := range t.info.Status {
@@ -50,6 +52,10 @@ func (t *tab) rows() []kit.Row {
 		}
 	case secGraph:
 		rows = graphRows(t.graph)
+	case secWorktree:
+		for _, w := range t.worktrees {
+			rows = append(rows, worktreeRow(w))
+		}
 	default:
 		for _, p := range t.info.Tracked {
 			rows = append(rows, kit.Row{ID: p, Text: p})
@@ -91,6 +97,12 @@ func (t *tab) detailWork(section int, id string) func(ctx context.Context) detai
 			diff, err := git.Diff(ctx, path)
 			return detailMsg{lines: diffLines(diff), err: err}
 		}
+	case secWorktree:
+		w, ok := t.worktreeByPath(id)
+		if !ok {
+			return nil
+		}
+		return func(ctx context.Context) detailMsg { return worktreeDetail(ctx, git, w) }
 	case secGraph:
 		if strings.HasPrefix(id, connectorPrefix) {
 			return func(context.Context) detailMsg {

@@ -224,3 +224,22 @@ func (c *Client) OpenInBrowser(ctx context.Context, kind string, id string) erro
 	_, err := c.run(ctx, args...)
 	return err
 }
+
+// MergedPRHeads maps the head branch name of each recently merged pull request
+// (up to 200) to the head commits those pull requests were merged at.
+func (c *Client) MergedPRHeads(ctx context.Context) (map[string][]string, error) {
+	var ws []struct {
+		HeadRefName string `json:"headRefName"`
+		HeadRefOid  string `json:"headRefOid"`
+	}
+	if err := c.getJSON(ctx, &ws, "pr", "list", "--state", "merged", "--limit", "200", "--json", "headRefName,headRefOid"); err != nil {
+		return nil, err
+	}
+	out := map[string][]string{}
+	for _, w := range ws {
+		if w.HeadRefName != "" && w.HeadRefOid != "" {
+			out[w.HeadRefName] = append(out[w.HeadRefName], w.HeadRefOid)
+		}
+	}
+	return out, nil
+}

@@ -1,6 +1,6 @@
-// Package code is the code tab: the local git state as five list sections
-// (branches, changed files, commits, tracked files) with a detail pane, and
-// switch, pull and push actions. It follows the PR tab: every git call and
+// Package code is the code tab: the local git state as list sections
+// (branches, changed files, commits, tracked files, worktrees, graph) with a
+// detail pane, and switch, pull, push and cleanup actions. It follows the PR tab: every git call and
 // file read runs in a tea.Cmd, detail results are keyed by section and item
 // with a request token so a late result never renders under another
 // selection, and the in-flight work's cancel funcs are kept so esc can abort.
@@ -28,6 +28,7 @@ const (
 	secChanged
 	secCommits
 	secFiles
+	secWorktree
 	secGraph
 	numSections
 )
@@ -64,6 +65,23 @@ type detailMsg struct {
 	err   error
 }
 
+// worktreesMsg is the result of Ops.Worktrees in load generation gen.
+type worktreesMsg struct {
+	gen int
+	wts []gitinfo.Worktree
+	err error
+}
+
+// mergedMsg is the result of working out which branches are merged, in load
+// generation gen.
+type mergedMsg struct {
+	gen  int
+	base string
+	git  map[string]bool // tip reachable from base
+	pr   map[string]bool // tip is the head of a merged pull request
+	err  error
+}
+
 type request struct {
 	tok    int
 	cancel context.CancelFunc
@@ -87,8 +105,11 @@ type tab struct {
 	pending    int // load parts (branches, info) still outstanding
 	cancelLoad context.CancelFunc
 
-	branches []gitinfo.Branch
-	info     gitinfo.Info
+	branches  []gitinfo.Branch
+	worktrees []gitinfo.Worktree
+	info      gitinfo.Info
+	merged    mergedInfo
+	bulk      kit.BulkState
 
 	graph        []gitinfo.GraphLine
 	graphLoaded  bool
@@ -107,7 +128,8 @@ type tab struct {
 // New builds the code tab.
 func New(d kit.Deps) kit.Tab {
 	return &tab{
-		d: d,
+		d:    d,
+		list: kit.List{Markable: true}, // the tab opens on the branch section
 		gather: func(ctx context.Context, dir string) (*gitinfo.Info, error) {
 			return gitinfo.GatherWith(ctx, dir, gatherOptions)
 		},
@@ -126,18 +148,24 @@ func (t *tab) UpdatedAt() time.Time { return t.updated }
 func (t *tab) Deactivate() {}
 
 func (t *tab) Loading() bool {
-	return t.cancelLoad != nil || len(t.inflight) > 0 || t.preparing || t.graphPending
+	return t.cancelLoad != nil || len(t.inflight) > 0 || t.preparing || t.graphPending || t.bulk.Running()
 }
 
 // CapturesInput is true while the user types a "/" filter.
 func (t *tab) CapturesInput() bool { return t.list.Filtering() }
 
 func (t *tab) Hints() []kit.Hint {
-	return []kit.Hint{
-		{Key: "h/l", Label: "구역"}, {Key: "enter/esc", Label: "상세/목록"},
-		{Key: "s", Label: "전환"}, {Key: "p", Label: "pull"}, {Key: "P", Label: "push"},
-		{Key: "r", Label: "새로고침"}, {Key: "o", Label: "브라우저"},
+	hs := []kit.Hint{{Key: "h/l", Label: "구역"}, {Key: "enter/esc", Label: "상세/목록"}}
+	switch t.section {
+	case secBranch:
+		hs = append(hs, kit.Hint{Key: "s", Label: "전환"}, kit.Hint{Key: "space", Label: "선택"}, kit.Hint{Key: "c", Label: "머지된 것 선택"}, kit.Hint{Key: "d/D", Label: "삭제/강제"})
+	case secWorktree:
+		hs = append(hs, kit.Hint{Key: "d", Label: "제거"}, kit.Hint{Key: "c", Label: "기록 정리"})
 	}
+	return append(hs,
+		kit.Hint{Key: "p", Label: "pull"}, kit.Hint{Key: "P", Label: "push"},
+		kit.Hint{Key: "r", Label: "새로고침"}, kit.Hint{Key: "o", Label: "브라우저"},
+	)
 }
 
 // Activate loads everything the first time the tab becomes visible.
@@ -157,6 +185,12 @@ func (t *tab) Update(msg tea.Msg) (kit.Tab, tea.Cmd) {
 		return t, t.onBranches(msg)
 	case infoMsg:
 		return t, t.onInfo(msg)
+	case worktreesMsg:
+		return t, t.onWorktrees(msg)
+	case mergedMsg:
+		return t, t.onMerged(msg)
+	case kit.BulkDoneMsg:
+		return t, t.onBulkDone(msg)
 	case kit.MouseMsg:
 		return t, t.mouse(msg)
 	case graphMsg:
@@ -257,11 +291,15 @@ func (t *tab) updateKey(k tea.KeyMsg) tea.Cmd {
 func (t *tab) escape() tea.Cmd {
 	_, detailLoading := t.inflight[t.sel]
 	switch kit.NextEscStep(kit.EscState{
+		BulkRunning:   t.bulk.Running(),
 		Deeper:        t.focusDetail,
 		ListLoading:   t.cancelLoad != nil,
 		DetailLoading: detailLoading,
 		FilterApplied: t.list.FilterApplied(),
 	}) {
+	case kit.EscCancelBulk:
+		t.bulk.Cancel()
+		return kit.StatusCmd("일괄 삭제를 중단합니다 (진행 중인 항목은 끝까지 실행)")
 	case kit.EscFocusList:
 		t.focusDetail = false
 	case kit.EscCancelList:
@@ -283,9 +321,12 @@ func (t *tab) escape() tea.Cmd {
 // actionKey handles the keys that act on git. They are single actions kept in actions.go.
 func (t *tab) actionKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	switch k.String() {
-	case "s", "p", "P":
+	case "s", "p", "P", "d", "D", "c":
 		if t.preparing {
 			return kit.StatusErrCmd(kit.ErrPreparing), true
+		}
+		if t.bulk.Running() {
+			return kit.StatusErrCmd(kit.ErrBulkRunning), true
 		}
 	}
 	switch k.String() {
@@ -300,6 +341,14 @@ func (t *tab) actionKey(k tea.KeyMsg) (tea.Cmd, bool) {
 		return pushPrepCmd(t.d), true
 	case "o":
 		return openCmd(t.d), true
+	case "d", "D", "c":
+		if t.section != secBranch && t.section != secWorktree {
+			return nil, false
+		}
+		if k.String() == "c" {
+			return t.cleanupKey(), true
+		}
+		return t.deleteKey(k.String() == "D"), true
 	}
 	return nil, false
 }
@@ -335,7 +384,7 @@ func (t *tab) branchByName(name string) (gitinfo.Branch, bool) {
 // setSection shows section s with a fresh list (cursor and filter reset).
 func (t *tab) setSection(s int) tea.Cmd {
 	t.section = s
-	t.list = kit.List{}
+	t.list = kit.List{Markable: s == secBranch}
 	t.rebuild()
 	cmd := t.syncSelection()
 	if s == secGraph && !t.graphLoaded {
@@ -357,7 +406,8 @@ func (t *tab) load() tea.Cmd {
 	t.graphLoaded = false
 
 	gen, ops, gather, root := t.loadGen, t.d.Git, t.gather, t.d.Root
-	t.pending = 2
+	deps := t.d
+	t.pending = 4
 	ctx, cancel := context.WithTimeout(context.Background(), kit.QueryTimeout)
 	t.cancelLoad = cancel
 	var graph tea.Cmd
@@ -373,6 +423,15 @@ func (t *tab) load() tea.Cmd {
 		func() tea.Msg {
 			info, err := gather(ctx, root)
 			return infoMsg{gen: gen, info: info, err: err}
+		},
+		func() tea.Msg {
+			wts, err := ops.Worktrees(ctx)
+			return worktreesMsg{gen: gen, wts: wts, err: err}
+		},
+		func() tea.Msg {
+			m := findMerged(ctx, deps)
+			m.gen = gen
+			return m
 		},
 	)
 }
@@ -412,6 +471,22 @@ func (t *tab) onBranches(m branchesMsg) tea.Cmd {
 	return t.syncSelection()
 }
 
+func (t *tab) onWorktrees(m worktreesMsg) tea.Cmd {
+	if m.gen != t.loadGen || t.cancelLoad == nil {
+		return nil
+	}
+	t.partDone()
+	if m.err != nil {
+		return kit.StatusErrCmd(actionErr(m.err))
+	}
+	t.worktrees = m.wts
+	if t.section != secWorktree {
+		return nil
+	}
+	t.rebuild()
+	return t.syncSelection()
+}
+
 func (t *tab) onInfo(m infoMsg) tea.Cmd {
 	if m.gen != t.loadGen || t.cancelLoad == nil {
 		return nil
@@ -425,7 +500,7 @@ func (t *tab) onInfo(m infoMsg) tea.Cmd {
 	}
 	t.info = *m.info
 	t.updated = time.Now()
-	if t.section == secBranch {
+	if t.section == secBranch || t.section == secWorktree {
 		return nil
 	}
 	t.rebuild()

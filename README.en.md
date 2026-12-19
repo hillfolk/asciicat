@@ -71,13 +71,28 @@ asciicat
 
 ## Keys per tab
 
-**Code** - `h`/`l` switch the left list between branches, changed files, commits, files and the graph. The graph draws the latest 200 commits of every branch as connected lanes (one color per lane); selecting a line opens that commit. Set `NO_COLOR` to turn colors off.
+**Code** - `h`/`l` switch the left list between branches, changed files, commits, files, worktrees and the graph. The graph draws the latest 200 commits of every branch as connected lanes (one color per lane); selecting a line opens that commit. Set `NO_COLOR` to turn colors off.
 
 | Key | Action | Confirms |
 |---|---|---|
 | `s` | Switch to the selected branch | no |
 | `p` | `git pull --ff-only` | no |
 | `P` | Push (sets the upstream if there is none) | yes |
+| `space` / `ctrl+a` / `u` | Branch section: mark a branch / mark all visible / clear marks | no |
+| `c` | Branch section: mark every merged branch (delete with `d`) | no |
+| `d` | Branch section: delete the marked branches (or the one under the cursor); git refuses an unmerged one | yes |
+| `D` | Branch section: force delete the marked branches (or the one under the cursor) (`git branch -D`) | yes |
+| `d` | Worktree section: remove the selected worktree (`git worktree remove`; git refuses when changes remain) | yes |
+| `c` | Worktree section: drop the records of worktrees whose folder is gone (`git worktree prune`) | yes |
+
+Branch and worktree cleanup lives in the Code tab's branch section and worktree section (`h` twice from branches).
+
+- The checked-out branch, a branch used by another worktree and remote branches are never deleted.
+- Merged branches are labelled on the right of the list. `머지됨` (merged) means the branch is contained in the remote's default branch (`origin/HEAD`, or a local `main`/`master`); `PR 머지됨` (PR merged) means its tip is the last commit of a merged pull request, which is how a squash merge shows. `main`, `master` and `develop` are never labelled.
+- Bulk cleanup: `c` marks every merged branch, `space` takes out the ones to keep, `d` deletes them in one go. A `PR 머지됨` branch loses no commits, so `d` removes it with `git branch -D`. A branch that got more commits after its pull request merged is not labelled.
+- `esc` during a bulk delete skips the remaining items. Branches that failed stay marked for another try.
+- The status line shows the deleted branch's last commit hash; `git branch <name> <hash>` brings it back.
+- The main worktree, the one you are in and a locked one are not removed, and forced removal (`--force`) is not supported.
 
 **Issues** (filter: open / assigned to me / closed)
 

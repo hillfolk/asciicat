@@ -48,6 +48,9 @@ type Worktree struct {
 	Branch    string // branch name, "(detached)", or "(bare)"
 	Head      string // short hash
 	IsCurrent bool
+	Main      bool // the repository's main worktree (always listed first)
+	Locked    bool
+	Prunable  bool // its directory is gone; only the registration is left
 }
 
 // FileStatus is one entry from `git status --porcelain -z`.
@@ -231,9 +234,16 @@ func parseWorktrees(out, currentRoot string) []Worktree {
 			cur.Branch = "(detached)"
 		case line == "bare":
 			cur.Branch = "(bare)"
+		case line == "locked" || strings.HasPrefix(line, "locked "):
+			cur.Locked = true
+		case line == "prunable" || strings.HasPrefix(line, "prunable "):
+			cur.Prunable = true
 		}
 	}
 	flush()
+	if len(res) > 0 {
+		res[0].Main = true
+	}
 	return res
 }
 

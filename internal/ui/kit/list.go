@@ -69,6 +69,22 @@ func (l *List) HiddenMarked() int { return len(l.marks) - len(l.MarkedVisible())
 // ClearMarks removes every mark.
 func (l *List) ClearMarks() { l.marks = nil }
 
+// Mark marks the rows with the given IDs; IDs without a row are ignored.
+func (l *List) Mark(ids ...string) {
+	want := map[string]bool{}
+	for _, id := range ids {
+		want[id] = true
+	}
+	for _, r := range l.rows {
+		if want[r.ID] {
+			if l.marks == nil {
+				l.marks = map[string]bool{}
+			}
+			l.marks[r.ID] = true
+		}
+	}
+}
+
 // Unmark removes the marks of the given row IDs.
 func (l *List) Unmark(ids ...string) {
 	for _, id := range ids {
