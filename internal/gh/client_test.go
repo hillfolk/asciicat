@@ -1,0 +1,83 @@
+package gh
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/hillfolk/asciicat/internal/cmdrun"
+)
+
+func reply(out string) *cmdrun.Fake {
+	return &cmdrun.Fake{Reply: func([]string) ([]byte, error) { return []byte(out), nil }}
+}
+
+func TestRepoDecodes(t *testing.T) {
+	f := reply(`{"nameWithOwner":"o/r","defaultBranchRef":{"name":"main"},"mergeCommitAllowed":false,"squashMergeAllowed":true,"rebaseMergeAllowed":true}`)
+	c := &Client{R: f}
+	got, err := c.Repo(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, Repo{"o/r", "main", []MergeMethod{"squash", "rebase"}}, got)
+	assert.Equal(t, [][]string{{"gh", "repo", "view", "--json", "nameWithOwner,defaultBranchRef,mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed"}}, f.Calls())
+}
+
+func TestRepoSanitizes(t *testing.T) {
+	c := &Client{R: reply(`{"nameWithOwner":"o/\u001b[2Jr","defaultBranchRef":{"name":"ma\u001bin"}}`)}
+	got, err := c.Repo(context.Background())
+	require.NoError(t, err)
+	assert.NotContains(t, string(got.NameWithOwner), "\x1b")
+	assert.NotContains(t, string(got.DefaultBranch), "\x1b")
+}
+
+func TestRepoErrorPropagates(t *testing.T) {
+	want := &cmdrun.Error{Name: "gh", ExitCode: 1}
+	c := &Client{R: &cmdrun.Fake{Reply: func([]string) ([]byte, error) { return nil, want }}}
+	_, err := c.Repo(context.Background())
+	assert.Same(t, want, err)
+}
+
+func TestPreflight(t *testing.T) {
+	fail := func(code int) error { return &cmdrun.Error{ExitCode: code} }
+	cases := []struct {
+		name   string
+		failAt string // "gh --version" etc; "" means nothing fails
+		err    error
+		want   PreflightProblem
+		nCalls int
+	}{
+		{"all ok", "", nil, ProblemNone, 4},
+		{"no gh", "gh --version", fail(-1), ProblemNoGH, 1},
+		{"gh exits 1 is not missing", "gh --version", fail(1), ProblemNone, 4},
+		{"no git repo", "git rev-parse", fail(1), ProblemNoGitRepo, 2},
+		{"no auth", "gh auth", fail(1), ProblemNoAuth, 3},
+		{"no remote", "gh repo", fail(1), ProblemNoRemote, 4},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &cmdrun.Fake{Reply: func(call []string) ([]byte, error) {
+				if tc.failAt != "" && len(call) > 1 && call[0]+" "+call[1] == tc.failAt {
+					return nil, tc.err
+				}
+				return nil, nil
+			}}
+			assert.Equal(t, tc.want, Preflight(context.Background(), f))
+			assert.Len(t, f.Calls(), tc.nCalls)
+		})
+	}
+}
+
+func TestPreflightNonCmdrunErrorIsProblem(t *testing.T) {
+	f := &cmdrun.Fake{Reply: func(call []string) ([]byte, error) { return nil, errors.New("boom") }}
+	assert.Equal(t, ProblemNoGitRepo, Preflight(context.Background(), f))
+}
+
+func TestPreflightMessages(t *testing.T) {
+	assert.Equal(t, "gh CLI를 찾을 수 없습니다. 설치: https://cli.github.com", ProblemNoGH.Message())
+	assert.Equal(t, "git 레포 안에서 실행하세요.", ProblemNoGitRepo.Message())
+	assert.Equal(t, "gh 로그인이 필요합니다. 실행: gh auth login", ProblemNoAuth.Message())
+	assert.Equal(t, "이 레포에 연결된 깃허브 원격이 없습니다. 실행: gh repo create 또는 git remote add origin <url>", ProblemNoRemote.Message())
+	assert.Empty(t, ProblemNone.Message())
+}
