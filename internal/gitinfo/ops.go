@@ -138,7 +138,7 @@ func (o *Ops) Show(ctx context.Context, hash string) (safe.Text, error) {
 	if err := checkArg("hash", hash); err != nil {
 		return "", err
 	}
-	out, err := o.readOnly(ctx, "show", "--no-color", "--stat", "--patch", hash)
+	out, err := o.readOnly(ctx, "show", "--no-color", "--no-ext-diff", "--no-textconv", "--stat", "--patch", hash)
 	if err != nil {
 		return "", err
 	}
@@ -147,7 +147,7 @@ func (o *Ops) Show(ctx context.Context, hash string) (safe.Text, error) {
 
 // Diff returns the diff of path against HEAD.
 func (o *Ops) Diff(ctx context.Context, path string) (safe.Text, error) {
-	out, err := o.readOnly(ctx, "diff", "--no-color", "HEAD", "--", path)
+	out, err := o.readOnly(ctx, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD", "--", path)
 	if err != nil {
 		return "", err
 	}

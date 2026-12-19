@@ -127,6 +127,19 @@ func TestShowDiffSanitize(t *testing.T) {
 	d, err := o.Diff(context.Background(), "a.go")
 	require.NoError(t, err)
 	assert.NotContains(t, string(d), "\x1b")
-	assert.Equal(t, []string{"git", "-c", "core.fsmonitor=false", "--no-optional-locks", "-C", "d", "show", "--no-color", "--stat", "--patch", "abc"}, f.Calls()[0])
-	assert.Equal(t, []string{"git", "-c", "core.fsmonitor=false", "--no-optional-locks", "-C", "d", "diff", "--no-color", "HEAD", "--", "a.go"}, f.Calls()[1])
+	assert.Equal(t, []string{"git", "-c", "core.fsmonitor=false", "--no-optional-locks", "-C", "d", "show", "--no-color", "--no-ext-diff", "--no-textconv", "--stat", "--patch", "abc"}, f.Calls()[0])
+	assert.Equal(t, []string{"git", "-c", "core.fsmonitor=false", "--no-optional-locks", "-C", "d", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD", "--", "a.go"}, f.Calls()[1])
+}
+
+func TestShowDiffDisableExternalPrograms(t *testing.T) {
+	f := &cmdrun.Fake{}
+	o := &Ops{R: f, Dir: "d"}
+	_, _ = o.Show(context.Background(), "abc")
+	_, _ = o.Diff(context.Background(), "a.go")
+	calls := f.Calls()
+	require.Len(t, calls, 2)
+	for _, c := range calls {
+		assert.Contains(t, c, "--no-ext-diff")
+		assert.Contains(t, c, "--no-textconv")
+	}
 }
