@@ -1,0 +1,96 @@
+[
+  {
+    "author": {
+      "is_bot": true,
+      "login": "octocat"
+    },
+    "baseRefName": "trunk",
+    "headRefName": "dependabot/github_actions/codeql-actions-dceba9cf0f",
+    "isDraft": false,
+    "number": 15386,
+    "reviewDecision": "REVIEW_REQUIRED",
+    "state": "OPEN",
+    "statusCheckRollup": [
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-18T14:02:23Z",
+        "conclusion": "SKIPPED",
+        "detailsUrl": "https://github.com/cli/cli/actions/runs/50310876258/job/155188511142",
+        "name": "label-external",
+        "startedAt": "2026-12-18T14:02:23Z",
+        "status": "COMPLETED",
+        "workflowName": "PR Triaging"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-18T14:02:23Z",
+        "conclusion": "SKIPPED",
+        "detailsUrl": "https://github.com/cli/cli/actions/runs/50310876485/job/155188582173",
+        "name": "label-external",
+        "startedAt": "2026-12-18T14:02:31Z",
+        "status": "COMPLETED",
+        "workflowName": "PR Triaging"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-18T14:02:23Z",
+        "conclusion": "SKIPPED",
+        "detailsUrl": "https://github.com/cli/cli/actions/runs/50310877723/job/155188515915",
+        "name": "label-external",
+        "startedAt": "2026-12-18T14:02:24Z",
+        "status": "COMPLETED",
+        "workflowName": "PR Triaging"
+      }
+    ],
+    "title": "Bump\u001b[2J deps",
+    "updatedAt": "2026-12-18T14:20:30Z",
+    "url": "https://github.com/cli/cli/pull/15386"
+  },
+  {
+    "author": {
+      "is_bot": true,
+      "login": "octocat"
+    },
+    "baseRefName": "trunk",
+    "headRefName": "dependabot/go_modules/github.com/charmbracelet/x/ansi-0.12.1",
+    "isDraft": false,
+    "number": 15385,
+    "reviewDecision": "REVIEW_REQUIRED",
+    "state": "OPEN",
+    "statusCheckRollup": [
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-18T14:02:13Z",
+        "conclusion": "SKIPPED",
+        "detailsUrl": "https://github.com/cli/cli/actions/runs/50310844081/job/155188484214",
+        "name": "label-external",
+        "startedAt": "2026-12-18T14:02:21Z",
+        "status": "COMPLETED",
+        "workflowName": "PR Triaging"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-18T14:02:12Z",
+        "conclusion": "SKIPPED",
+        "detailsUrl": "https://github.com/cli/cli/actions/runs/50310844338/job/155188461713",
+        "name": "label-external",
+        "startedAt": "2026-12-18T14:02:19Z",
+        "status": "COMPLETED",
+        "workflowName": "PR Triaging"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-18T14:02:13Z",
+        "conclusion": "SKIPPED",
+        "detailsUrl": "https://github.com/cli/cli/actions/runs/50310845856/job/155188488200",
+        "name": "label-external",
+        "startedAt": "2026-12-18T14:02:21Z",
+        "status": "COMPLETED",
+        "workflowName": "PR Triaging"
+      }
+    ],
+    "title": "chore(deps): Bump github.com/charmbracelet/x/ansi from 0.12.0 to 0.12.1",
+    "updatedAt": "2026-12-18T14:25:27Z",
+    "url": "https://github.com/cli/cli/pull/15385"
+  }
+]

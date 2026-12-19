@@ -1,0 +1,81 @@
+{
+  "additions": 4,
+  "author": {
+    "is_bot": true,
+    "login": "octocat"
+  },
+  "baseRefName": "trunk",
+  "body": "Bumps the codeql-actions group with 3 updates: [github/codeql-action/init](https://github.com/github/codeql-action), [github/codeql-action/analyze](https://github.com/github/codeql-action) and [github/codeql-action/upload-sarif](https://github.com/github/codeql-action).\n\nUpdates `github/codeql-actio",
+  "comments": [
+    {
+      "id": "IC_kwDODKw3uc8AAAAB03vtJQ",
+      "author": {
+        "login": "octocat"
+      },
+      "authorAssociation": "NONE",
+      "body": "**Recommendation: Review before merging, Confidence: Medium**\n\nThe [upstream release](https://github.com/github/codeql-action/releases/tag/v4.39.7) is narrowly scoped to preventing registry and extern",
+      "createdAt": "2026-12-18T14:20:30Z",
+      "includesCreatedEdit": false,
+      "isMinimized": false,
+      "minimizedReason": "",
+      "reactionGroups": [],
+      "url": "https://github.com/cli/cli/pull/15386#issuecomment-7843081509",
+      "viewerDidAuthor": false
+    }
+  ],
+  "deletions": 4,
+  "files": [
+    {
+      "path": ".github/workflows/codeql.yml",
+      "additions": 3,
+      "deletions": 3,
+      "changeType": "MODIFIED"
+    },
+    {
+      "path": ".github/workflows/govulncheck.yml",
+      "additions": 1,
+      "deletions": 1,
+      "changeType": "MODIFIED"
+    }
+  ],
+  "headRefName": "dependabot/github_actions/codeql-actions-dceba9cf0f",
+  "isDraft": false,
+  "number": 15386,
+  "reviewDecision": "REVIEW_REQUIRED",
+  "state": "OPEN",
+  "statusCheckRollup": [
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-18T14:02:23Z",
+      "conclusion": "SKIPPED",
+      "detailsUrl": "https://github.com/cli/cli/actions/runs/50310876258/job/155188511142",
+      "name": "label-external",
+      "startedAt": "2026-12-18T14:02:23Z",
+      "status": "COMPLETED",
+      "workflowName": "PR Triaging"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-18T14:02:23Z",
+      "conclusion": "SKIPPED",
+      "detailsUrl": "https://github.com/cli/cli/actions/runs/50310876485/job/155188582173",
+      "name": "label-external",
+      "startedAt": "2026-12-18T14:02:31Z",
+      "status": "COMPLETED",
+      "workflowName": "PR Triaging"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-18T14:02:23Z",
+      "conclusion": "SKIPPED",
+      "detailsUrl": "https://github.com/cli/cli/actions/runs/50310877723/job/155188515915",
+      "name": "label-external",
+      "startedAt": "2026-12-18T14:02:24Z",
+      "status": "COMPLETED",
+      "workflowName": "PR Triaging"
+    }
+  ],
+  "title": "X\u001b[2J chore(deps): Bump the codeql-actions group with 3 updates",
+  "updatedAt": "2026-12-18T14:20:30Z",
+  "url": "https://github.com/cli/cli/pull/15386"
+}

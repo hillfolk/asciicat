@@ -1,0 +1,58 @@
+[
+  {
+    "assignees": [],
+    "author": {
+      "id": "U_x",
+      "is_bot": false,
+      "login": "octocat",
+      "name": "Octo Cat"
+    },
+    "labels": [
+      {
+        "id": "LA_kwDODKw3uc7QD3p7",
+        "name": "needs-triage",
+        "description": "needs to be reviewed",
+        "color": "D6393F"
+      }
+    ],
+    "number": 15393,
+    "state": "OPEN",
+    "title": "Title\u001b[2J with escape",
+    "updatedAt": "2026-12-19T02:16:53Z",
+    "url": "https://github.com/cli/cli/issues/15393"
+  },
+  {
+    "assignees": [],
+    "author": {
+      "id": "U_x",
+      "is_bot": false,
+      "login": "octocat",
+      "name": "Octo Cat"
+    },
+    "labels": [
+      {
+        "id": "MDU6TGFiZWwxNTkzNDg0NjIw",
+        "name": "bug",
+        "description": "Something isn't working",
+        "color": "d73a4a"
+      },
+      {
+        "id": "MDU6TGFiZWwxODI1MDc2ODcz",
+        "name": "priority-3",
+        "description": "Affects a small number of users or is largely cosmetic",
+        "color": "eded04"
+      },
+      {
+        "id": "LA_kwDODKw3uc8AAAABZ6mEGQ",
+        "name": "gh-auth",
+        "description": "relating to the gh auth command",
+        "color": "9A3D69"
+      }
+    ],
+    "number": 15390,
+    "state": "OPEN",
+    "title": "Git credentials helper must be prefixed with !",
+    "updatedAt": "2026-12-18T19:35:40Z",
+    "url": "https://github.com/cli/cli/issues/15390"
+  }
+]

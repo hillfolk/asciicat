@@ -1,0 +1,24 @@
+{
+  "assignees": [],
+  "author": {
+    "id": "U_x",
+    "is_bot": false,
+    "login": "octocat",
+    "name": "Octo Cat"
+  },
+  "body": "<!-- See [CONTRIBUTING.md](../CONTRIBUTING.md#proposing-a-design) for more information.-->\n\n### Link to issue for design submission\n\n<!-- \nProvide a link to the issue this design is for.\n\nAll design submissions must be linked to an open issue that\nhas both the `needs-design` and `help-wanted` labels.\n-->\n\n### Proposed Designer \n\n\n<!--\nDescribe the design you are proposing to resolve the issue.\n\nAll CLI designs must adhere to the [Primer CLI design reference](https://primer.style/cli/).\n-->\n\n### Mockup\n\n<!--\nProvide a mockup of the design you are proposing. All mockups should clearly illustrate the command(s) being run and the expected output(s). \n\nWhen color and formatting are important, consider using our [CLI design Google Docs Template](https://docs.google.com/document/d/1JIRErIUuJ6fTgabiFYfCH3x91pyHuytbfa0QLnTfXKM/edit#heading=h.or54sa47ylpg).\n\nCode blocks can also be used to submit a design mockup - remember to include the command(s) being run. Example:\n\n```shell\n$ gh issue list --json title -L 5\n[\n  {\n    \"title\": \"`gh pr checks <pr> --required` should not fail when there are no required checks\"\n  },\n  {\n    \"title\": \"gh pr view commits should include commit description\"\n  },\n  {\n    \"title\": \"Adapt the color of the device code to the color used by the terminal\"\n  },\n  {\n    \"title\": \"`gh pr create` does not default to fork when user has write access to upstream\"\n  },\n  {\n    \"title\": \"First party discussions support\"\n  }\n]\n```\n-->",
+  "comments": [],
+  "labels": [
+    {
+      "id": "LA_kwDODKw3uc7QD3p7",
+      "name": "needs-triage",
+      "description": "needs to be reviewed",
+      "color": "D6393F"
+    }
+  ],
+  "number": 15393,
+  "state": "OPEN",
+  "title": "X\u001b[2J 62994894593",
+  "updatedAt": "2026-12-19T02:16:53Z",
+  "url": "https://github.com/cli/cli/issues/15393"
+}
