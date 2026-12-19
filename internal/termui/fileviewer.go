@@ -53,7 +53,7 @@ func openFileCmd(root, path string) tea.Cmd {
 		if err != nil {
 			return fileLoadedMsg{path: path, err: err}
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 
 		buf := make([]byte, viewerMaxBytes)
 		n, _ := f.Read(buf)

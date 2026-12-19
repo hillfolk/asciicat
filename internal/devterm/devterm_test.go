@@ -76,7 +76,7 @@ func TestModel_LiveEcho(t *testing.T) {
 		case outputMsg:
 			cmd = m.Update(msg)
 		case ExitMsg:
-			cmd = m.Update(msg)
+			m.Update(msg)
 			cmd = nil
 		default:
 			cmd = nil

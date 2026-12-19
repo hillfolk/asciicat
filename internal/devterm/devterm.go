@@ -17,7 +17,7 @@ import (
 	"sync"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/vt"
+	"github.com/charmbracelet/x/vt" //nolint:staticcheck // x/vt is deprecated in favour of charm.land/cvt; migration is out of scope for v1
 	"github.com/creack/pty"
 )
 
