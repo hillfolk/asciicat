@@ -47,6 +47,21 @@ func (l *List) Marked() []Row {
 	return out
 }
 
+// MarkedVisible returns the marked rows that pass the active filter, in list
+// order. Bulk actions apply to these only.
+func (l *List) MarkedVisible() []Row {
+	var out []Row
+	for _, r := range l.visible {
+		if l.marks[r.ID] {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// HiddenMarked counts the marked rows the active filter hides.
+func (l *List) HiddenMarked() int { return len(l.marks) - len(l.MarkedVisible()) }
+
 // ClearMarks removes every mark.
 func (l *List) ClearMarks() { l.marks = nil }
 
@@ -218,7 +233,11 @@ func (l *List) View(title string, w, h int, focused bool, empty string) string {
 		return ""
 	}
 	if n := len(l.marks); n > 0 {
-		title += fmt.Sprintf(" 선택 %d", n)
+		if hidden := l.HiddenMarked(); hidden > 0 {
+			title += fmt.Sprintf(" 선택 %d/%d", n-hidden, n)
+		} else {
+			title += fmt.Sprintf(" 선택 %d", n)
+		}
 	}
 	head := StyleTitle.Render(title)
 	if l.filtering || l.filter != "" {

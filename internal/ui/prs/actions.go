@@ -98,13 +98,16 @@ func (t *tab) bulkMergeKey() tea.Cmd {
 	}
 	var items []kit.BulkItem
 	excluded := 0
-	for _, r := range t.list.Marked() {
+	for _, r := range t.list.MarkedVisible() {
 		n, err := strconv.Atoi(r.ID)
 		if err != nil || t.summary[n].State != "OPEN" {
 			excluded++
 			continue
 		}
 		items = append(items, kit.BulkItem{ID: r.ID, Label: fmt.Sprintf("#%d", n)})
+	}
+	if len(t.list.MarkedVisible()) == 0 {
+		return kit.StatusErrCmd(kit.ErrMarksHidden)
 	}
 	if len(items) == 0 {
 		return kit.StatusErrCmd(errNotOpen)
@@ -114,7 +117,7 @@ func (t *tab) bulkMergeKey() tea.Cmd {
 		choices[i] = mergeLabel(m)
 	}
 	return kit.ConfirmCmd(kit.ConfirmRequest{
-		Prompt:  kit.BulkPrompt("PR 머지", items, excluded),
+		Prompt:  kit.BulkPrompt("PR 머지", items, excluded, t.list.HiddenMarked()),
 		Choices: choices,
 		Toggle:  "머지 후 브랜치 삭제",
 		Run: func(choice int, deleteBranch bool) tea.Cmd {

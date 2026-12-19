@@ -240,6 +240,9 @@ func (t *tab) actionKey(k tea.KeyMsg) (tea.Cmd, bool) {
 		t.filter = (t.filter + 1) % 4
 		return t.loadList(), true
 	case "n":
+		if t.bulk.Running() {
+			return kit.StatusErrCmd(kit.ErrBulkRunning), true
+		}
 		return t.d.Interactive(tagCreate, "gh", "pr", "create"), true
 	}
 	switch k.String() {
@@ -247,13 +250,11 @@ func (t *tab) actionKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	default:
 		return nil, false
 	}
-	if k.String() == "m" {
-		if t.bulk.Running() {
-			return kit.StatusErrCmd(kit.ErrBulkRunning), true
-		}
-		if len(t.list.Marked()) > 0 {
-			return t.bulkMergeKey(), true
-		}
+	if t.bulk.Running() && k.String() != "o" {
+		return kit.StatusErrCmd(kit.ErrBulkRunning), true
+	}
+	if k.String() == "m" && !t.focusDetail && len(t.list.Marked()) > 0 {
+		return t.bulkMergeKey(), true
 	}
 	n := t.sel
 	if n == 0 {

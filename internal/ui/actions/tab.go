@@ -288,6 +288,9 @@ func (t *tab) actionKey(k tea.KeyMsg) (tea.Cmd, bool) {
 		t.want = (t.want + 1) % 3
 		return t.loadList(), true
 	case "w":
+		if t.bulk.Running() {
+			return kit.StatusErrCmd(kit.ErrBulkRunning), true
+		}
 		return workflowPrepCmd(t.d), true
 	case "R", "x", "o":
 	default:

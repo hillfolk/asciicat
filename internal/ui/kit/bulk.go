@@ -32,8 +32,9 @@ type BulkDoneMsg struct {
 const maxPromptLabels = 10
 
 // BulkPrompt builds the confirm text "<verb> N건: #1, #2 …"; excluded counts
-// marked items the action does not apply to.
-func BulkPrompt(verb string, items []BulkItem, excluded int) string {
+// marked items the action does not apply to and hidden counts marked items
+// the active filter hides.
+func BulkPrompt(verb string, items []BulkItem, excluded, hidden int) string {
 	labels := make([]string, 0, maxPromptLabels)
 	for _, it := range items[:min(len(items), maxPromptLabels)] {
 		labels = append(labels, it.Label)
@@ -44,6 +45,9 @@ func BulkPrompt(verb string, items []BulkItem, excluded int) string {
 	}
 	if excluded > 0 {
 		s += fmt.Sprintf(" (해당 없음 %d건 제외)", excluded)
+	}
+	if hidden > 0 {
+		s += fmt.Sprintf(" (필터로 가려진 %d건 제외)", hidden)
 	}
 	return s
 }

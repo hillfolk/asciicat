@@ -135,3 +135,64 @@ func TestMarksIgnoredInDetailFocusAndFilter(t *testing.T) {
 	e.press(t, "u")
 	assert.NotContains(t, e.t.View(100, 10), "선택 ")
 }
+
+func (e *env) filterTo(t *testing.T, text string) {
+	t.Helper()
+	e.press(t, "/")
+	for _, r := range text {
+		e.press(t, string(r))
+	}
+	e.press(t, "enter")
+}
+
+func TestBulkMergeOnlyVisibleMarked(t *testing.T) {
+	e := newEnv(t)
+	e.load(t)
+	_, cmd := e.t.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+	drain(t, e.t, cmd)
+	e.filterTo(t, "forty-two")
+	assert.Contains(t, e.t.View(100, 10), "선택 1/4")
+	req := confirmFor(t, e, "m")
+	assert.Contains(t, req.Prompt, "#42")
+	assert.NotContains(t, req.Prompt, "#44")
+	assert.Contains(t, req.Prompt, "(필터로 가려진 3건 제외)")
+	drain(t, e.t, req.Run(0, false))
+	assert.Len(t, e.mergeCalls(), 1)
+}
+
+func TestBulkMergeAllMarkedHidden(t *testing.T) {
+	e := newEnv(t)
+	e.load(t)
+	e.mark(t)
+	e.filterTo(t, "zzz")
+	_, cmd := e.t.Update(key("m"))
+	st, ok := find[kit.StatusMsg](flatten(cmd))
+	require.True(t, ok)
+	assert.EqualError(t, st.Err, "선택한 항목이 필터에 가려져 있습니다")
+}
+
+func TestMergeInDetailFocusIsSingle(t *testing.T) {
+	e := newEnv(t)
+	e.load(t)
+	e.mark(t)
+	e.markRows(t, 2)
+	e.press(t, "enter")
+	req := confirmFor(t, e, "m")
+	assert.Equal(t, "PR #44 을 머지합니다: feat-c → main", req.Prompt)
+}
+
+func TestBulkRunRefusesOtherActions(t *testing.T) {
+	e := newEnv(t)
+	e.load(t)
+	e.mark(t)
+	confirmFor(t, e, "m").Run(0, false)
+	before := len(e.f.Calls())
+	for _, k := range []string{"n", "c", "m", "C"} {
+		_, cmd := e.t.Update(key(k))
+		st, ok := find[kit.StatusMsg](flatten(cmd))
+		require.True(t, ok, k)
+		assert.ErrorIs(t, st.Err, kit.ErrBulkRunning, k)
+	}
+	assert.Equal(t, before, len(e.f.Calls()))
+	assert.Empty(t, e.tags)
+}

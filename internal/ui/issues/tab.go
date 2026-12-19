@@ -202,6 +202,12 @@ func (t *tab) escape(k tea.KeyMsg) tea.Cmd {
 // actionKey handles the keys that do something to the list or the selected issue.
 func (t *tab) actionKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	switch k.String() {
+	case "n", "c", "x", "b":
+		if t.bulk.Running() {
+			return statusErr(kit.ErrBulkRunning), true
+		}
+	}
+	switch k.String() {
 	case "r":
 		cmds := []tea.Cmd{t.loadList()}
 		if t.sel != 0 {
@@ -217,10 +223,7 @@ func (t *tab) actionKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	case "n":
 		return t.d.Interactive(tagCreate, "gh", "issue", "create"), true
 	}
-	if k.String() == "x" && t.bulk.Running() {
-		return statusErr(kit.ErrBulkRunning), true
-	}
-	if k.String() == "x" && len(t.list.Marked()) > 0 {
+	if k.String() == "x" && !t.focusDetail && len(t.list.Marked()) > 0 {
 		return t.bulkCloseKey(), true
 	}
 	n := t.sel

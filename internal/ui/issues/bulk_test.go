@@ -187,3 +187,66 @@ func TestSingleCloseWithoutMarks(t *testing.T) {
 	assert.Contains(t, req.Prompt, "#7")
 	assert.Contains(t, req.Prompt, "Seven")
 }
+
+func (e *env) filterTo(t *testing.T, text string) {
+	t.Helper()
+	e.press(t, "/")
+	for _, r := range text {
+		e.press(t, string(r))
+	}
+	e.press(t, "enter")
+}
+
+func TestBulkCloseOnlyVisibleMarked(t *testing.T) {
+	e := bulkEnv(t)
+	_, cmd := e.t.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+	drain(t, e.t, cmd)
+	e.filterTo(t, "seven")
+	assert.Contains(t, e.t.View(100, 10), "선택 1/3")
+	req := bulkConfirm(t, e, "x")
+	assert.Contains(t, req.Prompt, "#7")
+	assert.NotContains(t, req.Prompt, "#8")
+	assert.Contains(t, req.Prompt, "(필터로 가려진 2건 제외)")
+	drain(t, e.t, req.Run(0, false))
+	assert.Len(t, e.closeCalls(), 1)
+	assert.Contains(t, e.t.View(100, 10), "선택 0/2")
+}
+
+func TestBulkCloseAllMarkedHidden(t *testing.T) {
+	e := bulkEnv(t)
+	e.mark(t)
+	e.filterTo(t, "zzz")
+	_, cmd := e.t.Update(key("x"))
+	msgs := flatten(cmd)
+	require.Len(t, msgs, 1)
+	st, ok := msgs[0].(kit.StatusMsg)
+	require.True(t, ok, "%#v", msgs[0])
+	assert.EqualError(t, st.Err, "선택한 항목이 필터에 가려져 있습니다")
+}
+
+func TestCloseInDetailFocusIsSingle(t *testing.T) {
+	e := bulkEnv(t)
+	e.mark(t)
+	e.press(t, "j")
+	e.press(t, "enter")
+	req := bulkConfirm(t, e, "x")
+	assert.Equal(t, "이슈 #8 을 닫습니다: Eight", req.Prompt)
+}
+
+func TestBulkRunRefusesOtherActions(t *testing.T) {
+	e := bulkEnv(t)
+	e.mark(t)
+	req := bulkConfirm(t, e, "x")
+	req.Run(0, false)
+	before := len(e.f.Calls())
+	for _, k := range []string{"n", "c", "x", "b"} {
+		_, cmd := e.t.Update(key(k))
+		msgs := flatten(cmd)
+		require.Len(t, msgs, 1, k)
+		st, ok := msgs[0].(kit.StatusMsg)
+		require.True(t, ok, k)
+		assert.ErrorIs(t, st.Err, kit.ErrBulkRunning, k)
+	}
+	assert.Equal(t, before, len(e.f.Calls()))
+	assert.Empty(t, e.tags)
+}

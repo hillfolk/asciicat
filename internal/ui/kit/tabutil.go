@@ -144,6 +144,9 @@ func RunWithTimeout(d time.Duration, fn func(ctx context.Context) error) error {
 // ErrBulkRunning is reported when an action is started while a bulk run is in flight.
 var ErrBulkRunning = errors.New("일괄 작업이 진행 중입니다")
 
+// ErrMarksHidden is reported when marks exist but the filter hides all of them.
+var ErrMarksHidden = errors.New("선택한 항목이 필터에 가려져 있습니다")
+
 // BulkState is a tab's handle on its in-flight bulk run: it makes the tab
 // report Loading, refuses a second destructive action and lets esc cancel.
 type BulkState struct{ cancel context.CancelFunc }

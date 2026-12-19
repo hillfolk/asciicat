@@ -114,9 +114,11 @@ func TestBulkPrompt(t *testing.T) {
 		}
 		return out
 	}
-	assert.Equal(t, "이슈 닫기 3건: #1, #2, #3", BulkPrompt("이슈 닫기", mk(3), 0))
-	assert.Equal(t, "이슈 닫기 12건: #1, #2, #3, #4, #5, #6, #7, #8, #9, #10 외 2건", BulkPrompt("이슈 닫기", mk(12), 0))
-	assert.Equal(t, "이슈 닫기 3건: #1, #2, #3 (해당 없음 2건 제외)", BulkPrompt("이슈 닫기", mk(3), 2))
+	assert.Equal(t, "이슈 닫기 3건: #1, #2, #3", BulkPrompt("이슈 닫기", mk(3), 0, 0))
+	assert.Equal(t, "이슈 닫기 12건: #1, #2, #3, #4, #5, #6, #7, #8, #9, #10 외 2건", BulkPrompt("이슈 닫기", mk(12), 0, 0))
+	assert.Equal(t, "이슈 닫기 3건: #1, #2, #3 (해당 없음 2건 제외)", BulkPrompt("이슈 닫기", mk(3), 2, 0))
+	assert.Equal(t, "이슈 닫기 1건: #1 (필터로 가려진 2건 제외)", BulkPrompt("이슈 닫기", mk(1), 0, 2))
+	assert.Equal(t, "이슈 닫기 1건: #1 (해당 없음 1건 제외) (필터로 가려진 2건 제외)", BulkPrompt("이슈 닫기", mk(1), 1, 2))
 }
 
 func TestRunBulkContinuesAfterFailure(t *testing.T) {
@@ -187,4 +189,20 @@ func TestBulkStatus(t *testing.T) {
 
 	sk := BulkStatus(BulkResult{Done: []string{"1"}, Skipped: 2})
 	assert.Equal(t, "3건 중 성공 1, 실패 0, 건너뜀 2", sk.Text)
+}
+
+func TestListMarkedVisibleAndHidden(t *testing.T) {
+	l := List{Markable: true}
+	l.SetRows([]Row{{ID: "1", Text: "alpha"}, {ID: "2", Text: "beta"}, {ID: "3", Text: "gamma"}})
+	l.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+	assert.Contains(t, l.View("t", 40, 6, true, "-"), "선택 3")
+	assert.Equal(t, 0, l.HiddenMarked())
+	typeKeys(&l, "/", "b", "e", "enter")
+	assert.Equal(t, []string{"2"}, ids(l.MarkedVisible()))
+	assert.Equal(t, 2, l.HiddenMarked())
+	assert.Len(t, l.Marked(), 3)
+	assert.Contains(t, l.View("t", 40, 6, true, "-"), "선택 1/3")
+	typeKeys(&l, "/", "z")
+	assert.Empty(t, l.MarkedVisible())
+	assert.Equal(t, 3, l.HiddenMarked())
 }

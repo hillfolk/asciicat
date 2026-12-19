@@ -14,6 +14,7 @@ import (
 )
 
 var (
+	errNoRunToRerun = errors.New("재실행할 실행이 없습니다")
 	errNotActive    = errors.New("진행 중인 실행만 취소할 수 있습니다")
 	errNoWorkflows  = errors.New("활성 워크플로가 없습니다")
 	errDetached     = errors.New("브랜치를 체크아웃한 상태에서 실행하세요")
@@ -96,7 +97,7 @@ func (t *tab) bulkKey(rerun bool) tea.Cmd {
 	var items []kit.BulkItem
 	excluded, anyFailed := 0, false
 	failed := map[string]bool{}
-	for _, r := range t.list.Marked() {
+	for _, r := range t.list.MarkedVisible() {
 		id, err := strconv.ParseInt(r.ID, 10, 64)
 		run, ok := t.runs[id]
 		if err != nil || !ok || (!rerun && !run.Active()) {
@@ -109,19 +110,26 @@ func (t *tab) bulkKey(rerun bool) tea.Cmd {
 			anyFailed = true
 		}
 	}
+	if len(t.list.MarkedVisible()) == 0 {
+		return kit.StatusErrCmd(kit.ErrMarksHidden)
+	}
 	if len(items) == 0 {
+		if rerun {
+			return kit.StatusErrCmd(errNoRunToRerun)
+		}
 		return kit.StatusErrCmd(errNotActive)
 	}
+	hidden := t.list.HiddenMarked()
 	req := kit.ConfirmRequest{}
 	tag, call := tagBulkCancel, func(id int64, _ bool) func(context.Context) error { return cancelFn(t.d, id) }
 	if rerun {
 		tag, call = tagBulkRerun, func(id int64, failedOnly bool) func(context.Context) error { return rerunFn(t.d, id, failedOnly) }
-		req.Prompt = kit.BulkPrompt("재실행", items, excluded)
+		req.Prompt = kit.BulkPrompt("재실행", items, excluded, hidden)
 		if anyFailed {
 			req.Choices = []string{"실패한 잡만", "전체"}
 		}
 	} else {
-		req.Prompt = kit.BulkPrompt("실행 취소", items, excluded)
+		req.Prompt = kit.BulkPrompt("실행 취소", items, excluded, hidden)
 	}
 	req.Run = func(choice int, _ bool) tea.Cmd {
 		if choice < 0 || (len(req.Choices) > 0 && choice >= len(req.Choices)) {

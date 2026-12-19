@@ -182,3 +182,55 @@ func TestMarksOnlyAtRunLevel(t *testing.T) {
 	e.press(t, "u")
 	assert.NotContains(t, e.t.View(100, 10), "선택 ")
 }
+
+func TestBulkRerunOnlyVisibleMarked(t *testing.T) {
+	e := newEnv(t)
+	drain(t, e.t, e.t.Activate())
+	_, cmd := e.t.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+	drain(t, e.t, cmd)
+	e.press(t, "/")
+	for _, r := range "fix" {
+		e.press(t, string(r))
+	}
+	e.press(t, "enter")
+	assert.Contains(t, e.t.View(100, 10), "선택 1/3")
+	req := confirmOf(t, e, "R")
+	assert.Contains(t, req.Prompt, "#5")
+	assert.NotContains(t, req.Prompt, "#6")
+	assert.Contains(t, req.Prompt, "(필터로 가려진 2건 제외)")
+	drain(t, e.t, req.Run(1, false))
+	assert.Len(t, e.callsOf("run rerun"), 1)
+}
+
+func TestBulkAllMarkedHidden(t *testing.T) {
+	e := newEnv(t)
+	drain(t, e.t, e.t.Activate())
+	e.mark(t)
+	e.press(t, "/")
+	e.press(t, "z")
+	e.press(t, "enter")
+	assert.EqualError(t, statusOf(t, e, "R").Err, "선택한 항목이 필터에 가려져 있습니다")
+}
+
+func TestBulkRerunNothingResolvesMessage(t *testing.T) {
+	e := newEnv(t)
+	drain(t, e.t, e.t.Activate())
+	e.mark(t)
+	e.withList("[]")
+	drain(t, e.t, e.t.(*tab).loadList())
+	e.t.(*tab).list.SetRows([]kit.Row{{ID: "9", Text: "x"}})
+	e.t.(*tab).list.Update(spaceKey)
+	assert.EqualError(t, statusOf(t, e, "R").Err, "재실행할 실행이 없습니다")
+}
+
+func TestBulkRunRefusesOtherActions(t *testing.T) {
+	e := newEnv(t)
+	drain(t, e.t, e.t.Activate())
+	e.mark(t)
+	confirmOf(t, e, "R").Run(1, false)
+	before := len(e.f.Calls())
+	for _, k := range []string{"R", "x", "w"} {
+		assert.ErrorIs(t, statusOf(t, e, k).Err, kit.ErrBulkRunning, k)
+	}
+	assert.Equal(t, before, len(e.f.Calls()))
+}

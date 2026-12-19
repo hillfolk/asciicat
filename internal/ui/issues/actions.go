@@ -58,7 +58,7 @@ var errNothingToClose = errors.New("닫을 수 있는 열린 이슈가 없습니
 func (t *tab) bulkCloseKey() tea.Cmd {
 	var items []kit.BulkItem
 	excluded := 0
-	for _, r := range t.list.Marked() {
+	for _, r := range t.list.MarkedVisible() {
 		n, err := strconv.Atoi(r.ID)
 		if err != nil || t.summary[n].State != "OPEN" {
 			excluded++
@@ -66,11 +66,14 @@ func (t *tab) bulkCloseKey() tea.Cmd {
 		}
 		items = append(items, kit.BulkItem{ID: r.ID, Label: fmt.Sprintf("#%d", n)})
 	}
+	if len(t.list.MarkedVisible()) == 0 {
+		return kit.StatusErrCmd(kit.ErrMarksHidden)
+	}
 	if len(items) == 0 {
 		return kit.StatusErrCmd(errNothingToClose)
 	}
 	return kit.ConfirmCmd(kit.ConfirmRequest{
-		Prompt: kit.BulkPrompt("이슈 닫기", items, excluded),
+		Prompt: kit.BulkPrompt("이슈 닫기", items, excluded, t.list.HiddenMarked()),
 		Run: func(int, bool) tea.Cmd {
 			return t.bulk.Start(func(ctx context.Context) tea.Cmd {
 				return kit.RunBulk(ctx, tagBulkClose, items, func(ctx context.Context, id string) error {
