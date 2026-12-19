@@ -153,6 +153,12 @@ func (l *List) Selected() (Row, bool) {
 	return l.visible[l.cursor], true
 }
 
+// FilterApplied reports whether a filter text is set (typed or applied).
+func (l *List) FilterApplied() bool { return l.filter != "" }
+
+// ClearFilter removes the filter, keeping the selected row.
+func (l *List) ClearFilter() { l.setFilter("") }
+
 // Filtering reports whether the user is typing a filter.
 func (l *List) Filtering() bool { return l.filtering }
 
@@ -217,10 +223,22 @@ func (l *List) updateFilter(msg tea.KeyMsg) bool {
 	return true
 }
 
+// setFilter changes the filter, keeping the cursor on the selected row when
+// it is still visible and moving it to the first row otherwise.
 func (l *List) setFilter(f string) {
+	var id string
+	if r, ok := l.Selected(); ok {
+		id = r.ID
+	}
 	l.filter = f
 	l.refilter()
 	l.cursor, l.offset = 0, 0
+	for i, r := range l.visible {
+		if r.ID == id && id != "" {
+			l.cursor = i
+			break
+		}
+	}
 }
 
 func (l *List) move(d int) {

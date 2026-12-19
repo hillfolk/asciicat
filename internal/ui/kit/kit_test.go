@@ -96,6 +96,26 @@ func TestListFilter(t *testing.T) {
 	assert.Len(t, l.visible, 3)
 }
 
+func TestListFilterKeepsSelection(t *testing.T) {
+	var l List
+	l.SetRows([]Row{{ID: "1", Text: "bug one"}, {ID: "2", Text: "docs"}, {ID: "3", Text: "bug three"}, {ID: "4", Text: "bug four"}})
+	typeKeys(&l, "j", "j", "j") // "4"
+	typeKeys(&l, "/", "b", "u", "g", "enter")
+	sel, _ := l.Selected()
+	assert.Equal(t, "4", sel.ID, "narrowing keeps the selected row when it stays visible")
+	assert.True(t, l.FilterApplied())
+	typeKeys(&l, "k") // "3"
+	l.ClearFilter()
+	assert.False(t, l.FilterApplied())
+	sel, _ = l.Selected()
+	assert.Equal(t, "3", sel.ID, "clearing keeps the selected row")
+	assert.Equal(t, 2, l.cursor)
+
+	typeKeys(&l, "/", "d", "o", "c", "s")
+	sel, _ = l.Selected()
+	assert.Equal(t, "2", sel.ID, "a hidden selection falls back to the first visible row")
+}
+
 func TestListViewExactSize(t *testing.T) {
 	var l List
 	var rows []Row

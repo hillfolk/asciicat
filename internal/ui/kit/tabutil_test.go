@@ -51,10 +51,20 @@ func TestRenderSplitHonorsSize(t *testing.T) {
 }
 
 func TestNextEscStep(t *testing.T) {
-	assert.Equal(t, EscFilter, NextEscStep(true, true, true))
-	assert.Equal(t, EscFocusList, NextEscStep(false, true, true))
-	assert.Equal(t, EscCancelList, NextEscStep(false, false, true))
-	assert.Equal(t, EscCancelDetail, NextEscStep(false, false, false))
+	all := EscState{Typing: true, BulkRunning: true, Deeper: true, ListLoading: true, DetailLoading: true, FilterApplied: true}
+	assert.Equal(t, EscStopTyping, NextEscStep(all))
+	all.Typing = false
+	assert.Equal(t, EscCancelBulk, NextEscStep(all))
+	all.BulkRunning = false
+	assert.Equal(t, EscFocusList, NextEscStep(all))
+	all.Deeper = false
+	assert.Equal(t, EscCancelList, NextEscStep(all))
+	all.ListLoading = false
+	assert.Equal(t, EscCancelDetail, NextEscStep(all))
+	all.DetailLoading = false
+	assert.Equal(t, EscClearFilter, NextEscStep(all))
+	all.FilterApplied = false
+	assert.Equal(t, EscNone, NextEscStep(all))
 }
 
 func TestClassifyEditorDone(t *testing.T) {

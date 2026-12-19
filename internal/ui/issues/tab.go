@@ -154,7 +154,7 @@ func (t *tab) updateKey(k tea.KeyMsg) tea.Cmd {
 		return t.syncSelection()
 	}
 	if k.String() == "esc" {
-		return t.escape(k)
+		return t.escape()
 	}
 	if cmd, ok := t.actionKey(k); ok {
 		return cmd
@@ -181,32 +181,35 @@ func (t *tab) updateKey(k tea.KeyMsg) tea.Cmd {
 	return t.syncSelection()
 }
 
-// escape: (1) a list filter is cleared by the list, (2) a bulk run in flight
-// is cancelled, (3) detail focus returns to the list and cancels nothing,
-// (4) a list load in flight is cancelled, (5) else the selected issue's detail
-// load is cancelled.
-func (t *tab) escape(k tea.KeyMsg) tea.Cmd {
-	handled := t.list.Update(k)
-	if !handled && t.bulk.Running() {
+// escape follows kit.NextEscStep: cancel a bulk run, leave the detail pane,
+// cancel the list load, cancel the selected issue's detail load, clear the
+// filter. A typed filter never gets here: the list consumes its esc.
+func (t *tab) escape() tea.Cmd {
+	_, detailLoading := t.inflight[t.sel]
+	switch kit.NextEscStep(kit.EscState{
+		BulkRunning:   t.bulk.Running(),
+		Deeper:        t.focusDetail,
+		ListLoading:   t.cancelList != nil,
+		DetailLoading: detailLoading,
+		FilterApplied: t.list.FilterApplied(),
+	}) {
+	case kit.EscCancelBulk:
 		t.bulk.Cancel()
 		return status("일괄 작업을 취소합니다")
-	}
-	switch kit.NextEscStep(handled, t.focusDetail, t.cancelList != nil) {
-	case kit.EscFilter:
-		return t.syncSelection()
 	case kit.EscFocusList:
 		t.focusDetail = false
 	case kit.EscCancelList:
 		t.cancelListLoad()
 		return status("불러오기를 취소했습니다")
-	default:
-		if req, ok := t.inflight[t.sel]; ok {
-			req.cancel()
-			delete(t.inflight, t.sel)
-			t.failed[t.sel] = true
-			t.refreshPager()
-			return status("불러오기를 취소했습니다")
-		}
+	case kit.EscCancelDetail:
+		t.inflight[t.sel].cancel()
+		delete(t.inflight, t.sel)
+		t.failed[t.sel] = true
+		t.refreshPager()
+		return status("불러오기를 취소했습니다")
+	case kit.EscClearFilter:
+		t.list.ClearFilter()
+		return t.syncSelection()
 	}
 	return nil
 }

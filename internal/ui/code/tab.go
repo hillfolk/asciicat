@@ -163,7 +163,7 @@ func (t *tab) updateKey(k tea.KeyMsg) tea.Cmd {
 		return t.syncSelection()
 	}
 	if k.String() == "esc" {
-		return t.escape(k)
+		return t.escape()
 	}
 	switch k.String() {
 	case "h":
@@ -187,26 +187,31 @@ func (t *tab) updateKey(k tea.KeyMsg) tea.Cmd {
 	return t.syncSelection()
 }
 
-// escape: (1) a list filter is cleared by the list, (2) detail focus returns
-// to the list and cancels nothing, (3) a load in flight is cancelled, (4) else
-// the selected item's detail load is cancelled.
-func (t *tab) escape(k tea.KeyMsg) tea.Cmd {
-	switch kit.NextEscStep(t.list.Update(k), t.focusDetail, t.cancelLoad != nil) {
-	case kit.EscFilter:
-		return t.syncSelection()
+// escape follows kit.NextEscStep: leave the detail pane, cancel the load,
+// cancel the selected item's detail load, clear the filter. A typed filter
+// never gets here: the list consumes its esc.
+func (t *tab) escape() tea.Cmd {
+	_, detailLoading := t.inflight[t.sel]
+	switch kit.NextEscStep(kit.EscState{
+		Deeper:        t.focusDetail,
+		ListLoading:   t.cancelLoad != nil,
+		DetailLoading: detailLoading,
+		FilterApplied: t.list.FilterApplied(),
+	}) {
 	case kit.EscFocusList:
 		t.focusDetail = false
 	case kit.EscCancelList:
 		t.cancelLoading()
 		return kit.StatusCmd("불러오기를 취소했습니다")
-	default:
-		if req, ok := t.inflight[t.sel]; ok {
-			req.cancel()
-			delete(t.inflight, t.sel)
-			t.failed[t.sel] = true
-			t.refreshPager()
-			return kit.StatusCmd("불러오기를 취소했습니다")
-		}
+	case kit.EscCancelDetail:
+		t.inflight[t.sel].cancel()
+		delete(t.inflight, t.sel)
+		t.failed[t.sel] = true
+		t.refreshPager()
+		return kit.StatusCmd("불러오기를 취소했습니다")
+	case kit.EscClearFilter:
+		t.list.ClearFilter()
+		return t.syncSelection()
 	}
 	return nil
 }

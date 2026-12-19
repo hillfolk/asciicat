@@ -163,7 +163,7 @@ func (t *tab) updateKey(k tea.KeyMsg) tea.Cmd {
 		return t.syncSelection()
 	}
 	if k.String() == "esc" {
-		return t.escape(k)
+		return t.escape()
 	}
 	if cmd, ok := t.actionKey(k); ok {
 		return cmd
@@ -191,42 +191,43 @@ func (t *tab) updateKey(k tea.KeyMsg) tea.Cmd {
 	return t.syncSelection()
 }
 
-// escape: (1) a list filter is cleared by the list, (2) a bulk run in flight
-// is cancelled, (3) detail focus returns to the list and cancels nothing,
-// (4) a list load in flight is cancelled, (5) else the selected PR's detail
-// and diff loads are cancelled.
-func (t *tab) escape(k tea.KeyMsg) tea.Cmd {
-	handled := t.list.Update(k)
-	if !handled && t.bulk.Running() {
+// escape follows kit.NextEscStep: cancel a bulk run, leave the detail pane,
+// cancel the list load, cancel the selected PR's detail and diff loads, clear
+// the filter. A typed filter never gets here: the list consumes its esc.
+func (t *tab) escape() tea.Cmd {
+	_, detailLoading := t.inflight[t.sel]
+	_, diffLoading := t.diffFlight[t.sel]
+	switch kit.NextEscStep(kit.EscState{
+		BulkRunning:   t.bulk.Running(),
+		Deeper:        t.focusDetail,
+		ListLoading:   t.cancelList != nil,
+		DetailLoading: detailLoading || diffLoading,
+		FilterApplied: t.list.FilterApplied(),
+	}) {
+	case kit.EscCancelBulk:
 		t.bulk.Cancel()
 		return kit.StatusCmd("일괄 작업을 취소합니다")
-	}
-	switch kit.NextEscStep(handled, t.focusDetail, t.cancelList != nil) {
-	case kit.EscFilter:
-		return t.syncSelection()
 	case kit.EscFocusList:
 		t.focusDetail = false
 	case kit.EscCancelList:
 		t.cancelListLoad()
 		return kit.StatusCmd("불러오기를 취소했습니다")
-	default:
-		cancelled := false
+	case kit.EscCancelDetail:
 		if req, ok := t.inflight[t.sel]; ok {
 			req.cancel()
 			delete(t.inflight, t.sel)
 			t.failed[t.sel] = true
-			cancelled = true
 		}
 		if req, ok := t.diffFlight[t.sel]; ok {
 			req.cancel()
 			delete(t.diffFlight, t.sel)
 			t.diffFailed[t.sel] = true
-			cancelled = true
 		}
-		if cancelled {
-			t.refreshPager()
-			return kit.StatusCmd("불러오기를 취소했습니다")
-		}
+		t.refreshPager()
+		return kit.StatusCmd("불러오기를 취소했습니다")
+	case kit.EscClearFilter:
+		t.list.ClearFilter()
+		return t.syncSelection()
 	}
 	return nil
 }

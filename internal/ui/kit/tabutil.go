@@ -53,29 +53,49 @@ func RenderSplit(w, h int, focusDetail bool, list, detail func(w, h int) []strin
 	return strings.Join(out, "\n")
 }
 
-// EscStep is what an esc key press should do in a list/detail tab.
+// EscStep is what an esc key press should do in a tab.
 type EscStep int
 
 // Esc steps, in priority order.
 const (
-	EscFilter       EscStep = iota // the list consumed it (clearing its filter)
-	EscFocusList                   // return focus from the detail to the list, cancel nothing
+	EscNone         EscStep = iota // nothing to undo
+	EscStopTyping                  // the list is taking a typed filter: stop typing
+	EscCancelBulk                  // cancel the bulk run (the running item finishes)
+	EscFocusList                   // leave the detail pane / deeper level for the list, cancel nothing
 	EscCancelList                  // cancel the in-flight list load
 	EscCancelDetail                // cancel the selected item's detail load
+	EscClearFilter                 // clear the applied list filter, keeping the selected row
 )
 
-// NextEscStep orders the esc behavior: list filter first, then detail focus,
-// then an in-flight list load, then the selected item's detail load.
-func NextEscStep(listHandled, focusDetail, listLoading bool) EscStep {
+// EscState is what a tab reports to NextEscStep.
+type EscState struct {
+	Typing        bool // the list is taking a typed "/" filter
+	BulkRunning   bool
+	Deeper        bool // the detail pane has focus or a deeper level is shown
+	ListLoading   bool
+	DetailLoading bool // the selected item's detail is loading
+	FilterApplied bool
+}
+
+// NextEscStep orders the esc behavior shared by every tab: stop typing, then
+// cancel a bulk run, then go back to the list, then cancel an in-flight load
+// (the list's before the selected item's), then clear an applied filter.
+func NextEscStep(s EscState) EscStep {
 	switch {
-	case listHandled:
-		return EscFilter
-	case focusDetail:
+	case s.Typing:
+		return EscStopTyping
+	case s.BulkRunning:
+		return EscCancelBulk
+	case s.Deeper:
 		return EscFocusList
-	case listLoading:
+	case s.ListLoading:
 		return EscCancelList
+	case s.DetailLoading:
+		return EscCancelDetail
+	case s.FilterApplied:
+		return EscClearFilter
 	}
-	return EscCancelDetail
+	return EscNone
 }
 
 // RemoveTemp deletes a temp file a tab owns but will not use; "" is ignored.

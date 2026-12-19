@@ -207,7 +207,7 @@ func (t *tab) updateKey(k tea.KeyMsg) tea.Cmd {
 		return t.syncSelection()
 	}
 	if k.String() == "esc" {
-		return t.escape(k)
+		return t.escape()
 	}
 	if cmd, ok := t.actionKey(k); ok {
 		return cmd
@@ -254,39 +254,38 @@ func (t *tab) jobsKey(k tea.KeyMsg) tea.Cmd {
 	return nil
 }
 
-// escape walks back one level; at the top it follows kit.NextEscStep: the list
-// filter, then an in-flight bulk run, then an in-flight list load, then the
-// selected run's job load. A bulk run is cancelled before a level is left.
-func (t *tab) escape(k tea.KeyMsg) tea.Cmd {
-	if t.level != lvlRuns && t.bulk.Running() {
+// escape follows kit.NextEscStep: cancel a bulk run, walk back one level
+// (log, jobs, runs), cancel the list load, cancel the selected run's job load,
+// clear the filter. A typed filter never gets here: the list consumes its esc.
+func (t *tab) escape() tea.Cmd {
+	_, jobsLoading := t.jobFlight[t.sel]
+	switch kit.NextEscStep(kit.EscState{
+		BulkRunning:   t.bulk.Running(),
+		Deeper:        t.level != lvlRuns,
+		ListLoading:   t.cancelList != nil,
+		DetailLoading: jobsLoading,
+		FilterApplied: t.list.FilterApplied(),
+	}) {
+	case kit.EscCancelBulk:
 		return t.cancelBulk()
-	}
-	switch t.level {
-	case lvlLog:
-		t.leaveLog()
-		t.level = lvlJobs
-		return nil
-	case lvlJobs:
+	case kit.EscFocusList:
+		if t.level == lvlLog {
+			t.leaveLog()
+			t.level = lvlJobs
+			return nil
+		}
 		t.level = lvlRuns
-		return nil
-	}
-	handled := t.list.Update(k)
-	if !handled && t.bulk.Running() {
-		return t.cancelBulk()
-	}
-	switch kit.NextEscStep(handled, false, t.cancelList != nil) {
-	case kit.EscFilter:
-		return t.syncSelection()
 	case kit.EscCancelList:
 		t.cancelListLoad()
 		return tea.Batch(kit.StatusCmd("불러오기를 취소했습니다"), t.scheduleTick())
-	default:
-		if req, ok := t.jobFlight[t.sel]; ok {
-			req.cancel()
-			delete(t.jobFlight, t.sel)
-			t.jobsFailed[t.sel] = true
-			return kit.StatusCmd("불러오기를 취소했습니다")
-		}
+	case kit.EscCancelDetail:
+		t.jobFlight[t.sel].cancel()
+		delete(t.jobFlight, t.sel)
+		t.jobsFailed[t.sel] = true
+		return kit.StatusCmd("불러오기를 취소했습니다")
+	case kit.EscClearFilter:
+		t.list.ClearFilter()
+		return t.syncSelection()
 	}
 	return nil
 }
