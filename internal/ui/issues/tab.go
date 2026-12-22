@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/hillfolk/asciicat/internal/i18n"
+
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/hillfolk/asciicat/internal/gh"
@@ -91,7 +93,7 @@ func New(d kit.Deps) kit.Tab {
 	return t
 }
 
-func (t *tab) Name() string { return tabName }
+func (t *tab) Name() string { return i18n.T(tabName) }
 
 // UpdatedAt is when the list was last loaded successfully.
 func (t *tab) UpdatedAt() time.Time { return t.updated }
@@ -107,9 +109,9 @@ func (t *tab) CapturesInput() bool { return t.list.Filtering() }
 
 func (t *tab) Hints() []kit.Hint {
 	return []kit.Hint{
-		{Key: "enter/esc", Label: "상세/목록"}, {Key: "h/l", Label: "본문/코멘트"},
-		{Key: "f", Label: "필터"}, {Key: "r", Label: "새로고침"}, {Key: "n", Label: "새 이슈"},
-		{Key: "space", Label: "선택"}, {Key: "c", Label: "코멘트"}, {Key: "x", Label: "닫기"}, {Key: "b", Label: "브랜치"}, {Key: "o", Label: "브라우저"},
+		{Key: "enter/esc", Label: i18n.T("상세/목록")}, {Key: "h/l", Label: i18n.T("본문/코멘트")},
+		{Key: "f", Label: i18n.T("필터")}, {Key: "r", Label: i18n.T("새로고침")}, {Key: "n", Label: i18n.T("새 이슈")},
+		{Key: "space", Label: i18n.T("선택")}, {Key: "c", Label: i18n.TC("hint", "코멘트")}, {Key: "x", Label: i18n.T("닫기")}, {Key: "b", Label: i18n.TC("hint", "브랜치")}, {Key: "o", Label: i18n.T("브라우저")},
 	}
 }
 
@@ -151,7 +153,7 @@ func (t *tab) Update(msg tea.Msg) (kit.Tab, tea.Cmd) {
 		if msg.Err != nil {
 			return t, statusErr(msg.Err)
 		}
-		return t, tea.Batch(status("이슈를 만들었습니다"), t.loadList())
+		return t, tea.Batch(status(i18n.T("이슈를 만들었습니다")), t.loadList())
 	}
 	return t, nil
 }
@@ -247,18 +249,18 @@ func (t *tab) escape() tea.Cmd {
 	}) {
 	case kit.EscCancelBulk:
 		t.bulk.Cancel()
-		return status("일괄 작업을 취소합니다")
+		return status(i18n.T("일괄 작업을 취소합니다"))
 	case kit.EscFocusList:
 		t.focusDetail = false
 	case kit.EscCancelList:
 		t.cancelListLoad()
-		return status("불러오기를 취소했습니다")
+		return status(i18n.T("불러오기를 취소했습니다"))
 	case kit.EscCancelDetail:
 		t.inflight[t.sel].cancel()
 		delete(t.inflight, t.sel)
 		t.failed[t.sel] = true
 		t.refreshPager()
-		return status("불러오기를 취소했습니다")
+		return status(i18n.T("불러오기를 취소했습니다"))
 	case kit.EscClearFilter:
 		t.list.ClearFilter()
 		return t.syncSelection()

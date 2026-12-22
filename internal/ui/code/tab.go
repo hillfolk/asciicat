@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/hillfolk/asciicat/internal/i18n"
+
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/hillfolk/asciicat/internal/gitinfo"
@@ -140,7 +142,7 @@ func New(d kit.Deps) kit.Tab {
 	}
 }
 
-func (t *tab) Name() string { return tabName }
+func (t *tab) Name() string { return i18n.T(tabName) }
 
 // UpdatedAt is when the git state was last read successfully.
 func (t *tab) UpdatedAt() time.Time { return t.updated }
@@ -155,16 +157,16 @@ func (t *tab) Loading() bool {
 func (t *tab) CapturesInput() bool { return t.list.Filtering() }
 
 func (t *tab) Hints() []kit.Hint {
-	hs := []kit.Hint{{Key: "h/l", Label: "구역"}, {Key: "enter/esc", Label: "상세/목록"}}
+	hs := []kit.Hint{{Key: "h/l", Label: i18n.T("구역")}, {Key: "enter/esc", Label: i18n.T("상세/목록")}}
 	switch t.section {
 	case secBranch:
-		hs = append(hs, kit.Hint{Key: "s", Label: "전환"}, kit.Hint{Key: "space", Label: "선택"}, kit.Hint{Key: "c", Label: "머지된 것 선택"}, kit.Hint{Key: "d/D", Label: "삭제/강제"})
+		hs = append(hs, kit.Hint{Key: "s", Label: i18n.T("전환")}, kit.Hint{Key: "space", Label: i18n.T("선택")}, kit.Hint{Key: "c", Label: i18n.T("머지된 것 선택")}, kit.Hint{Key: "d/D", Label: i18n.T("삭제/강제")})
 	case secWorktree:
-		hs = append(hs, kit.Hint{Key: "d", Label: "제거"}, kit.Hint{Key: "c", Label: "기록 정리"})
+		hs = append(hs, kit.Hint{Key: "d", Label: i18n.T("제거")}, kit.Hint{Key: "c", Label: i18n.T("기록 정리")})
 	}
 	return append(hs,
 		kit.Hint{Key: "p", Label: "pull"}, kit.Hint{Key: "P", Label: "push"},
-		kit.Hint{Key: "r", Label: "새로고침"}, kit.Hint{Key: "o", Label: "브라우저"},
+		kit.Hint{Key: "r", Label: i18n.T("새로고침")}, kit.Hint{Key: "o", Label: i18n.T("브라우저")},
 	)
 }
 
@@ -299,18 +301,18 @@ func (t *tab) escape() tea.Cmd {
 	}) {
 	case kit.EscCancelBulk:
 		t.bulk.Cancel()
-		return kit.StatusCmd("일괄 삭제를 중단합니다 (진행 중인 항목은 끝까지 실행)")
+		return kit.StatusCmd(i18n.T("일괄 삭제를 중단합니다 (진행 중인 항목은 끝까지 실행)"))
 	case kit.EscFocusList:
 		t.focusDetail = false
 	case kit.EscCancelList:
 		t.cancelLoading()
-		return kit.StatusCmd("불러오기를 취소했습니다")
+		return kit.StatusCmd(i18n.T("불러오기를 취소했습니다"))
 	case kit.EscCancelDetail:
 		t.inflight[t.sel].cancel()
 		delete(t.inflight, t.sel)
 		t.failed[t.sel] = true
 		t.refreshPager()
-		return kit.StatusCmd("불러오기를 취소했습니다")
+		return kit.StatusCmd(i18n.T("불러오기를 취소했습니다"))
 	case kit.EscClearFilter:
 		t.list.ClearFilter()
 		return t.syncSelection()

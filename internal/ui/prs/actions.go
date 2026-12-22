@@ -2,9 +2,10 @@ package prs
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strconv"
+
+	"github.com/hillfolk/asciicat/internal/i18n"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -32,16 +33,16 @@ var mergeLabels = map[gh.MergeMethod]string{"merge": "머지 커밋", "squash": 
 
 func mergeLabel(m gh.MergeMethod) string {
 	if l, ok := mergeLabels[m]; ok {
-		return l
+		return i18n.T(l)
 	}
 	return string(m)
 }
 
 // errNotOpen is reported when merging a PR that is not open.
-var errNotOpen = errors.New("열린 PR만 머지할 수 있습니다")
+var errNotOpen = i18n.Err("열린 PR만 머지할 수 있습니다")
 
 // errNoMergeMethod is reported when the repository allows no merge method.
-var errNoMergeMethod = errors.New("이 레포는 허용된 머지 방식이 없습니다")
+var errNoMergeMethod = i18n.Err("이 레포는 허용된 머지 방식이 없습니다")
 
 // mergeRequest asks for confirmation before merging pr. The choices are the
 // repository's allowed methods in order; Run maps the chosen index back to
@@ -60,10 +61,10 @@ func mergeRequest(d kit.Deps, pr gh.PR) (kit.ConfirmRequest, error) {
 	}
 	n := pr.Number
 	return kit.ConfirmRequest{
-		Tab:     tabName,
-		Prompt:  fmt.Sprintf("PR #%d 을 머지합니다: %s → %s", n, pr.Head, pr.Base),
+		Tab:     i18n.T(tabName),
+		Prompt:  fmt.Sprintf(i18n.T("PR #%d 을 머지합니다: %s → %s"), n, pr.Head, pr.Base),
 		Choices: choices,
-		Toggle:  "머지 후 브랜치 삭제",
+		Toggle:  i18n.T("머지 후 브랜치 삭제"),
 		Run: func(choice int, deleteBranch bool) tea.Cmd {
 			if choice < 0 || choice >= len(methods) {
 				return nil
@@ -81,7 +82,7 @@ func mergeFn(d kit.Deps, n int, m gh.MergeMethod, deleteBranch bool) func(ctx co
 // mergeCmd builds the command that merges PR n.
 func mergeCmd(d kit.Deps, n int, m gh.MergeMethod, deleteBranch bool) tea.Cmd {
 	// Deleting the head branch can make gh switch the local branch away from it.
-	done := actionDoneMsg{n: n, text: fmt.Sprintf("PR #%d 을 머지했습니다", n), refresh: true, branchChanged: deleteBranch}
+	done := actionDoneMsg{n: n, text: fmt.Sprintf(i18n.T("PR #%d 을 머지했습니다"), n), refresh: true, branchChanged: deleteBranch}
 	return runAction(done, mergeFn(d, n, m, deleteBranch))
 }
 
@@ -116,10 +117,10 @@ func (t *tab) bulkMergeKey() tea.Cmd {
 		choices[i] = mergeLabel(m)
 	}
 	return kit.ConfirmCmd(kit.ConfirmRequest{
-		Tab:     tabName,
-		Prompt:  kit.BulkPrompt("PR 머지", items, excluded, t.list.HiddenMarked()),
+		Tab:     i18n.T(tabName),
+		Prompt:  kit.BulkPrompt(i18n.T("PR 머지"), items, excluded, t.list.HiddenMarked()),
 		Choices: choices,
-		Toggle:  "머지 후 브랜치 삭제",
+		Toggle:  i18n.T("머지 후 브랜치 삭제"),
 		Run: func(choice int, deleteBranch bool) tea.Cmd {
 			if choice < 0 || choice >= len(methods) {
 				return nil
@@ -139,14 +140,14 @@ func (t *tab) bulkMergeKey() tea.Cmd {
 
 // checkoutCmd checks out PR n and tells the root the branch changed.
 func checkoutCmd(d kit.Deps, n int) tea.Cmd {
-	done := actionDoneMsg{n: n, text: fmt.Sprintf("PR #%d 브랜치로 전환했습니다", n), branchChanged: true}
+	done := actionDoneMsg{n: n, text: fmt.Sprintf(i18n.T("PR #%d 브랜치로 전환했습니다"), n), branchChanged: true}
 	return runAction(done, func(ctx context.Context) error { return d.GH.CheckoutPR(ctx, n) })
 }
 
 // commentCmd posts the file's contents as a comment on PR n and deletes the
 // file afterwards, whether or not posting succeeded.
 func commentCmd(d kit.Deps, n int, path string) tea.Cmd {
-	done := actionDoneMsg{n: n, text: fmt.Sprintf("PR #%d 에 코멘트를 남겼습니다", n), refresh: true}
+	done := actionDoneMsg{n: n, text: fmt.Sprintf(i18n.T("PR #%d 에 코멘트를 남겼습니다"), n), refresh: true}
 	return runAction(done, func(ctx context.Context) error {
 		defer kit.RemoveTemp(path)
 		return d.GH.CommentPR(ctx, n, path)
@@ -155,7 +156,7 @@ func commentCmd(d kit.Deps, n int, path string) tea.Cmd {
 
 // openCmd opens PR n in the browser.
 func openCmd(d kit.Deps, n int) tea.Cmd {
-	done := actionDoneMsg{n: n, text: fmt.Sprintf("PR #%d 을 브라우저로 열었습니다", n)}
+	done := actionDoneMsg{n: n, text: fmt.Sprintf(i18n.T("PR #%d 을 브라우저로 열었습니다"), n)}
 	return runAction(done, func(ctx context.Context) error {
 		return d.GH.OpenInBrowser(ctx, "pr", strconv.Itoa(n))
 	})

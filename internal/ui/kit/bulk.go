@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/hillfolk/asciicat/internal/i18n"
+
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -39,15 +41,15 @@ func BulkPrompt(verb string, items []BulkItem, excluded, hidden int) string {
 	for _, it := range items[:min(len(items), maxPromptLabels)] {
 		labels = append(labels, it.Label)
 	}
-	s := fmt.Sprintf("%s %d건: %s", verb, len(items), strings.Join(labels, ", "))
+	s := fmt.Sprintf(i18n.T("%s %d건: %s"), verb, len(items), strings.Join(labels, ", "))
 	if rest := len(items) - maxPromptLabels; rest > 0 {
-		s += fmt.Sprintf(" 외 %d건", rest)
+		s += fmt.Sprintf(i18n.T(" 외 %d건"), rest)
 	}
 	if excluded > 0 {
-		s += fmt.Sprintf(" (해당 없음 %d건 제외)", excluded)
+		s += fmt.Sprintf(i18n.T(" (해당 없음 %d건 제외)"), excluded)
 	}
 	if hidden > 0 {
-		s += fmt.Sprintf(" (필터로 가려진 %d건 제외)", hidden)
+		s += fmt.Sprintf(i18n.T(" (필터로 가려진 %d건 제외)"), hidden)
 	}
 	return s
 }
@@ -82,9 +84,9 @@ func RunBulk(ctx context.Context, tag string, items []BulkItem, do func(ctx cont
 // BulkStatus turns a result into the status message. Err is set when an item
 // failed and lists one "label: first line" per failed item, in list order.
 func BulkStatus(r BulkResult) StatusMsg {
-	text := fmt.Sprintf("%d건 중 성공 %d, 실패 %d", len(r.Done)+len(r.Failed)+r.Skipped, len(r.Done), len(r.Failed))
+	text := fmt.Sprintf(i18n.T("%d건 중 성공 %d, 실패 %d"), len(r.Done)+len(r.Failed)+r.Skipped, len(r.Done), len(r.Failed))
 	if r.Skipped > 0 {
-		text += fmt.Sprintf(", 건너뜀 %d", r.Skipped)
+		text += fmt.Sprintf(i18n.T(", 건너뜀 %d"), r.Skipped)
 	}
 	if len(r.Failed) == 0 {
 		return StatusMsg{Text: text}

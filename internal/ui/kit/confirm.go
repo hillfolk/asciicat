@@ -3,6 +3,8 @@ package kit
 import (
 	"strings"
 
+	"github.com/hillfolk/asciicat/internal/i18n"
+
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -70,7 +72,7 @@ func (c Confirm) View(w, h int) string {
 
 // layout returns at most n content rows of at most w columns.
 func (c Confirm) layout(w, n int) []string {
-	run, cancel := "[ 실행 (y) ]", "[ 취소 (n) ]"
+	run, cancel := i18n.T("[ 실행 (y) ]"), i18n.T("[ 취소 (n) ]")
 	if c.focusRun {
 		run = StyleSelected.Render(run)
 	} else {

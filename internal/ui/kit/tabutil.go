@@ -2,11 +2,12 @@ package kit
 
 import (
 	"context"
-	"errors"
 	"os"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/hillfolk/asciicat/internal/i18n"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -168,14 +169,14 @@ func RunAction(fn func(ctx context.Context) error, done func(err error) tea.Msg)
 }
 
 // ErrBulkRunning is reported when an action is started while a bulk run is in flight.
-var ErrBulkRunning = errors.New("일괄 작업이 진행 중입니다")
+var ErrBulkRunning = i18n.Err("일괄 작업이 진행 중입니다")
 
 // ErrPreparing is reported when a mutating key is pressed while the tab is
 // still preparing a confirm prompt (e.g. reading the current branch).
-var ErrPreparing = errors.New("준비 중입니다")
+var ErrPreparing = i18n.Err("준비 중입니다")
 
 // ErrMarksHidden is reported when marks exist but the filter hides all of them.
-var ErrMarksHidden = errors.New("선택한 항목이 필터에 가려져 있습니다")
+var ErrMarksHidden = i18n.Err("선택한 항목이 필터에 가려져 있습니다")
 
 // BulkState is a tab's handle on its in-flight bulk run: it makes the tab
 // report Loading, refuses a second destructive action and lets esc cancel.

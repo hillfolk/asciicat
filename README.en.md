@@ -42,6 +42,18 @@ asciicat
 
 `asciicat <path>` opens the repository at that directory (a subdirectory of the repository works too). Without a path it uses the current directory.
 
+## Language
+
+The interface and the help come in Korean and English, chosen in this order:
+
+1. `--lang ko` or `--lang en`
+2. the `ASCIICAT_LANG` environment variable (`ko` / `en`)
+3. Korean when the locale (the first of `LC_ALL`, `LC_MESSAGES`, `LANG` that is set) is Korean
+4. on macOS, Korean when the first language in the system preferences is Korean (even if the terminal's `LANG` is English)
+5. English otherwise
+
+Error text that comes from git and gh, and the descriptions of the `term` and `version` subcommands, are not translated.
+
 ## Mouse
 
 - Click a tab in the tab strip to go to it.

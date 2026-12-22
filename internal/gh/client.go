@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/hillfolk/asciicat/internal/i18n"
+
 	"github.com/hillfolk/asciicat/internal/cmdrun"
 	"github.com/hillfolk/asciicat/internal/safe"
 )
@@ -87,13 +89,13 @@ const (
 func (p PreflightProblem) Message() string {
 	switch p {
 	case ProblemNoGH:
-		return "gh CLI를 찾을 수 없습니다. 설치: https://cli.github.com"
+		return i18n.T("gh CLI를 찾을 수 없습니다. 설치: https://cli.github.com")
 	case ProblemNoGitRepo:
-		return "git 레포 안에서 실행하세요."
+		return i18n.T("git 레포 안에서 실행하세요.")
 	case ProblemNoAuth:
-		return "gh 로그인이 필요합니다. 실행: gh auth login"
+		return i18n.T("gh 로그인이 필요합니다. 실행: gh auth login")
 	case ProblemNoRemote:
-		return "이 레포에 연결된 깃허브 원격이 없습니다. 실행: gh repo create 또는 git remote add origin <url>"
+		return i18n.T("이 레포에 연결된 깃허브 원격이 없습니다. 실행: gh repo create 또는 git remote add origin <url>")
 	}
 	return ""
 }

@@ -6,6 +6,8 @@ package kit
 import (
 	"time"
 
+	"github.com/hillfolk/asciicat/internal/i18n"
+
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/hillfolk/asciicat/internal/gh"
@@ -27,9 +29,9 @@ func UpdatedText(at, now time.Time) string {
 		return ""
 	}
 	if at.Year() == now.Year() && at.YearDay() == now.YearDay() {
-		return "갱신 " + at.Format("15:04:05")
+		return i18n.T("갱신 ") + at.Format("15:04:05")
 	}
-	return "갱신 " + at.Format("01-02 15:04")
+	return i18n.T("갱신 ") + at.Format("01-02 15:04")
 }
 
 type Tab interface {

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/hillfolk/asciicat/internal/i18n"
+
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/hillfolk/asciicat/internal/cmdrun"
@@ -36,8 +38,8 @@ func runAction(done actionDoneMsg, fn func(ctx context.Context) error) tea.Cmd {
 }
 
 var (
-	errAlreadyCurrent = errors.New("이미 체크아웃된 브랜치입니다")
-	errDetached       = errors.New("브랜치를 체크아웃한 상태에서 push 하세요")
+	errAlreadyCurrent = i18n.Err("이미 체크아웃된 브랜치입니다")
+	errDetached       = i18n.Err("브랜치를 체크아웃한 상태에서 push 하세요")
 )
 
 // switchRefusal explains why b cannot be switched to, or returns nil.
@@ -46,20 +48,20 @@ func switchRefusal(b gitinfo.Branch) error {
 	case b.Current:
 		return errAlreadyCurrent
 	case b.Worktree != "":
-		return fmt.Errorf("다른 워크트리에 체크아웃되어 있습니다: %s", b.Worktree)
+		return fmt.Errorf(i18n.T("다른 워크트리에 체크아웃되어 있습니다: %s"), b.Worktree)
 	}
 	return nil
 }
 
 // switchCmd switches to b. A dirty tree makes git refuse; its message is shown and nothing is stashed.
 func switchCmd(d kit.Deps, b gitinfo.Branch) tea.Cmd {
-	done := actionDoneMsg{text: fmt.Sprintf("%s 로 전환했습니다", b.Name), branchChanged: true}
+	done := actionDoneMsg{text: fmt.Sprintf(i18n.T("%s 로 전환했습니다"), b.Name), branchChanged: true}
 	return runAction(done, func(ctx context.Context) error { return d.Git.Switch(ctx, b) })
 }
 
 // pullCmd fast-forwards the current branch; no confirmation.
 func pullCmd(d kit.Deps) tea.Cmd {
-	done := actionDoneMsg{text: "pull 했습니다", branchChanged: true}
+	done := actionDoneMsg{text: i18n.T("pull 했습니다"), branchChanged: true}
 	return runAction(done, func(ctx context.Context) error { return d.Git.Pull(ctx) })
 }
 
@@ -96,15 +98,15 @@ func pushPrepCmd(d kit.Deps) tea.Cmd {
 
 // pushRequest builds the confirmation for pushing branch.
 func pushRequest(d kit.Deps, branch string, ahead int, hasUpstream bool) kit.ConfirmRequest {
-	prompt := fmt.Sprintf("%s 를 origin 에 새로 push 합니다 (--set-upstream)", branch)
+	prompt := fmt.Sprintf(i18n.T("%s 를 origin 에 새로 push 합니다 (--set-upstream)"), branch)
 	if hasUpstream {
-		prompt = fmt.Sprintf("%s 를 push 합니다 (↑%d)", branch, ahead)
+		prompt = fmt.Sprintf(i18n.T("%s 를 push 합니다 (↑%d)"), branch, ahead)
 	}
 	return kit.ConfirmRequest{
-		Tab:    tabName,
+		Tab:    i18n.T(tabName),
 		Prompt: prompt,
 		Run: func(int, bool) tea.Cmd {
-			done := actionDoneMsg{text: fmt.Sprintf("%s 를 push 했습니다", branch), branchChanged: true}
+			done := actionDoneMsg{text: fmt.Sprintf(i18n.T("%s 를 push 했습니다"), branch), branchChanged: true}
 			return runAction(done, func(ctx context.Context) error { return d.Git.Push(ctx, branch, !hasUpstream) })
 		},
 	}
@@ -112,6 +114,6 @@ func pushRequest(d kit.Deps, branch string, ahead int, hasUpstream bool) kit.Con
 
 // openCmd opens the repository in the browser.
 func openCmd(d kit.Deps) tea.Cmd {
-	done := actionDoneMsg{text: "레포를 브라우저로 열었습니다"}
+	done := actionDoneMsg{text: i18n.T("레포를 브라우저로 열었습니다")}
 	return runAction(done, func(ctx context.Context) error { return d.GH.OpenInBrowser(ctx, "repo", "") })
 }

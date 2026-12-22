@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/hillfolk/asciicat/internal/i18n"
+
 	"github.com/hillfolk/asciicat/internal/gh"
 	"github.com/hillfolk/asciicat/internal/ui/kit"
 )
@@ -31,21 +33,21 @@ func (t *tab) refreshPager() {
 	case ok && t.sub == subBody:
 		body := strings.TrimSpace(is.Body.String())
 		if body == "" {
-			body = "(본문 없음)"
+			body = i18n.T("(본문 없음)")
 		}
 		t.pager.SetText(body)
 	case ok:
 		t.pager.SetText(commentsText(is))
 	case t.failed[t.sel]:
-		t.pager.SetText("불러오지 못했습니다. r 로 다시 시도합니다.")
+		t.pager.SetText(i18n.T("불러오지 못했습니다. r 로 다시 시도합니다."))
 	default:
-		t.pager.SetText("불러오는 중…")
+		t.pager.SetText(i18n.T("불러오는 중…"))
 	}
 }
 
 func commentsText(is gh.Issue) string {
 	if len(is.Comments) == 0 {
-		return "(코멘트 없음)"
+		return i18n.T("(코멘트 없음)")
 	}
 	var b strings.Builder
 	for i, c := range is.Comments {
@@ -63,11 +65,11 @@ func (t *tab) View(w, h int) string {
 }
 
 func (t *tab) listLines(w, h int) []string {
-	title := "이슈 · " + filterNames[t.filter]
+	title := i18n.T("이슈 · ") + i18n.T(filterNames[t.filter])
 	if t.Loading() {
 		title += " " + kit.Spinner()
 	}
-	empty := "이슈 없음"
+	empty := i18n.T("이슈 없음")
 	if t.cancelList != nil {
 		empty = kit.LoadingText()
 	}
@@ -76,13 +78,13 @@ func (t *tab) listLines(w, h int) []string {
 
 func (t *tab) detailLines(w, h int) []string {
 	if t.sel == 0 {
-		return []string{kit.StyleDim.Render("선택된 이슈 없음")}
+		return []string{kit.StyleDim.Render(i18n.T("선택된 이슈 없음"))}
 	}
 	is, ok := t.detail[t.sel]
 	if !ok {
 		is = t.summary[t.sel]
 	}
-	meta := stateMark(is) + " " + map[bool]string{false: "열림", true: "닫힘"}[isClosed(is)] + " · " + string(is.Author)
+	meta := stateMark(is) + " " + map[bool]string{false: i18n.T("열림"), true: i18n.T("닫힘")}[isClosed(is)] + " · " + string(is.Author)
 	if len(is.Labels) > 0 {
 		names := make([]string, len(is.Labels))
 		for i, l := range is.Labels {
@@ -111,7 +113,7 @@ const subLabelLine = 2
 // subLabels are the sub-view labels of the selected issue, in sub order.
 func (t *tab) subLabels() []string {
 	is, ok := t.detail[t.sel]
-	return []string{" 본문 ", " 코멘트" + countSuffix(is, ok) + " "}
+	return []string{i18n.T(" 본문 "), i18n.T(" 코멘트") + countSuffix(is, ok) + " "}
 }
 
 func countSuffix(is gh.Issue, loaded bool) string {

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hillfolk/asciicat/internal/i18n"
+
 	"github.com/hillfolk/asciicat/internal/safe"
 )
 
@@ -45,9 +47,9 @@ func (e *Error) Error() string {
 func (e *Error) FirstLine() string {
 	switch {
 	case errors.Is(e.Cause, context.DeadlineExceeded):
-		return "시간 초과"
+		return i18n.T("시간 초과")
 	case errors.Is(e.Cause, context.Canceled):
-		return "취소됨"
+		return i18n.T("취소됨")
 	}
 	for _, line := range strings.Split(e.Stderr, "\n") {
 		if line = strings.TrimSpace(line); line != "" {

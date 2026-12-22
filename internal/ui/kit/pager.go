@@ -4,6 +4,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/hillfolk/asciicat/internal/i18n"
+
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
@@ -142,7 +144,7 @@ func (p *Pager) View(w, h int) string {
 		out = append(out, make([]string, body)...)[:body]
 	}
 	if p.truncated {
-		out = append(out, StyleDim.Render("… 잘림 (최대 20000줄)"))
+		out = append(out, StyleDim.Render(i18n.T("… 잘림 (최대 20000줄)")))
 	}
 	for i := range out {
 		out[i] = Truncate(out[i], w)

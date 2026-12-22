@@ -3,6 +3,8 @@ package kit
 import (
 	"sync/atomic"
 	"time"
+
+	"github.com/hillfolk/asciicat/internal/i18n"
 )
 
 // SpinnerInterval is how often the root advances the spinner while something loads.
@@ -28,4 +30,4 @@ func SpinnerFrameText() string {
 }
 
 // LoadingText returns "<spinner> 불러오는 중…", the text shown where data is still on its way.
-func LoadingText() string { return Spinner() + " 불러오는 중…" }
+func LoadingText() string { return Spinner() + i18n.T(" 불러오는 중…") }

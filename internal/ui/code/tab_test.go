@@ -18,6 +18,7 @@ import (
 	"github.com/hillfolk/asciicat/internal/cmdrun"
 	"github.com/hillfolk/asciicat/internal/gh"
 	"github.com/hillfolk/asciicat/internal/gitinfo"
+	"github.com/hillfolk/asciicat/internal/i18n"
 	"github.com/hillfolk/asciicat/internal/ui/kit"
 )
 
@@ -682,4 +683,31 @@ func TestMarkKeysWorkOnlyInTheBranchSection(t *testing.T) {
 		tb.setSection(sec)
 		assert.False(t, tb.list.Markable, "section %d", sec)
 	}
+}
+
+func TestEnglish(t *testing.T) {
+	i18n.Set(i18n.En)
+	t.Cleanup(func() { i18n.Set(i18n.Ko) })
+	e := newEnv(t)
+	e.statusReply(" M a.go\n", nil)
+	e.load(t)
+
+	assert.Equal(t, "Code", e.t.Name())
+	v := e.view(120, 20)
+	assert.Contains(t, v, "Branches (4)")
+	assert.Contains(t, v, "Uncommitted changes (1)")
+	assert.Contains(t, v, "Recent commits")
+	for _, r := range v {
+		require.False(t, r >= 0xAC00 && r <= 0xD7A3, "Korean left in the English view:\n%s", v)
+	}
+
+	req := confirmFor(t, e, "P")
+	assert.Equal(t, "Push feat/x (↑3)", req.Prompt)
+	assert.Equal(t, e.t.Name(), req.Tab, "the root matches a confirm request by the tab's name")
+
+	e.selectBranch(t, "wt")
+	msgs := e.press(t, "s")
+	st, ok := find[kit.StatusMsg](msgs)
+	require.True(t, ok)
+	assert.Equal(t, "Checked out in another worktree: /other/wt", st.Err.Error())
 }

@@ -2,11 +2,12 @@ package kit
 
 import (
 	"bytes"
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/hillfolk/asciicat/internal/i18n"
 
 	"github.com/hillfolk/asciicat/internal/safe"
 )
@@ -15,8 +16,8 @@ import (
 const readFileMaxBytes = 2 << 20 // 2 MiB
 
 var (
-	errOutsideRoot = errors.New("저장소 밖의 경로입니다")
-	errNotRegular  = errors.New("일반 파일이 아닙니다")
+	errOutsideRoot = i18n.Err("저장소 밖의 경로입니다")
+	errNotRegular  = i18n.Err("일반 파일이 아닙니다")
 )
 
 // resolveInRoot returns the real path of root/rel after rejecting absolute

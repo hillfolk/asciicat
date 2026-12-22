@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/hillfolk/asciicat/internal/i18n"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
@@ -286,9 +288,9 @@ func (l *List) View(title string, w, h int, focused bool, empty string) string {
 	}
 	if n := len(l.marks); n > 0 {
 		if hidden := l.HiddenMarked(); hidden > 0 {
-			title += fmt.Sprintf(" 선택 %d/%d", n-hidden, n)
+			title += fmt.Sprintf(i18n.T(" 선택 %d/%d"), n-hidden, n)
 		} else {
-			title += fmt.Sprintf(" 선택 %d", n)
+			title += fmt.Sprintf(i18n.T(" 선택 %d"), n)
 		}
 	}
 	head := StyleTitle.Render(title)

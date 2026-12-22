@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/hillfolk/asciicat/internal/i18n"
+
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/hillfolk/asciicat/internal/gitinfo"
@@ -26,9 +28,9 @@ const (
 func mergedLabel(k mergedKind) string {
 	switch k {
 	case mergedByGit:
-		return "머지됨"
+		return i18n.T("머지됨")
 	case mergedByPR:
-		return "PR 머지됨"
+		return i18n.T("PR 머지됨")
 	}
 	return ""
 }
@@ -138,17 +140,17 @@ func (t *tab) bulkDeleteKey(force bool) tea.Cmd {
 		forceID[b.Name] = force || t.merged.kind(b) == mergedByPR
 	}
 	if len(items) == 0 {
-		return kit.StatusErrCmd(errors.New("선택한 브랜치 중 삭제할 수 있는 것이 없습니다"))
+		return kit.StatusErrCmd(i18n.Err("선택한 브랜치 중 삭제할 수 있는 것이 없습니다"))
 	}
-	verb := "브랜치 삭제"
-	note := "\n머지되지 않은 브랜치는 git 이 거부합니다."
+	verb := i18n.T("브랜치 삭제")
+	note := i18n.T("\n머지되지 않은 브랜치는 git 이 거부합니다.")
 	if force {
-		verb = "브랜치 강제 삭제 (git branch -D)"
-		note = "\n머지되지 않은 커밋은 그 브랜치에서 사라집니다."
+		verb = i18n.T("브랜치 강제 삭제 (git branch -D)")
+		note = i18n.T("\n머지되지 않은 커밋은 그 브랜치에서 사라집니다.")
 	}
 	git := t.d.Git
 	return kit.ConfirmCmd(kit.ConfirmRequest{
-		Tab:    tabName,
+		Tab:    i18n.T(tabName),
 		Prompt: kit.BulkPrompt(verb, items, excluded, t.list.HiddenMarked()) + note,
 		Run: func(int, bool) tea.Cmd {
 			return t.bulk.Start(func(ctx context.Context) tea.Cmd {

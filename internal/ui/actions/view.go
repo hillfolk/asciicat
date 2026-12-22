@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/hillfolk/asciicat/internal/i18n"
+
 	"github.com/hillfolk/asciicat/internal/gh"
 	"github.com/hillfolk/asciicat/internal/safe"
 	"github.com/hillfolk/asciicat/internal/ui/kit"
@@ -32,19 +34,19 @@ func resultText(status, conclusion safe.Line) string {
 	switch status {
 	case "completed":
 	case "queued", "waiting", "pending", "requested":
-		return "대기 중"
+		return i18n.T("대기 중")
 	default:
-		return "진행 중"
+		return i18n.T("진행 중")
 	}
 	switch conclusion {
 	case "success":
-		return "성공"
+		return i18n.T("성공")
 	case "failure":
-		return "실패"
+		return i18n.T("실패")
 	case "cancelled":
-		return "취소됨"
+		return i18n.T("취소됨")
 	case "skipped":
-		return "건너뜀"
+		return i18n.T("건너뜀")
 	}
 	return string(conclusion)
 }
@@ -54,7 +56,7 @@ func resultText(status, conclusion safe.Line) string {
 func logText(e logEntry) string {
 	body := string(e.text)
 	if strings.TrimSpace(body) == "" {
-		body = "(로그 없음)"
+		body = i18n.T("(로그 없음)")
 	}
 	if !e.truncated {
 		return body
@@ -63,7 +65,7 @@ func logText(e logEntry) string {
 	if len(lines) >= kit.MaxPagerLines {
 		lines = lines[len(lines)-(kit.MaxPagerLines-1):]
 	}
-	return logNotice + "\n" + strings.Join(lines, "\n")
+	return i18n.T(logNotice) + "\n" + strings.Join(lines, "\n")
 }
 
 // refreshPager loads the pager with the current job's log. Logs are
@@ -82,9 +84,9 @@ func (t *tab) refreshPager() {
 	case t.live != nil && t.live.key == key:
 		t.pager.SetPre(logText(t.live.entry))
 	case t.logFailed[key]:
-		t.pager.SetText("불러오지 못했습니다. r 로 다시 시도합니다.")
+		t.pager.SetText(i18n.T("불러오지 못했습니다. r 로 다시 시도합니다."))
 	default:
-		t.pager.SetText("불러오는 중…")
+		t.pager.SetText(i18n.T("불러오는 중…"))
 	}
 }
 
@@ -94,11 +96,11 @@ func (t *tab) View(w, h int) string {
 }
 
 func (t *tab) listLines(w, h int) []string {
-	title := "실행 · " + filterNames[t.filter]
+	title := i18n.T("실행 · ") + i18n.T(filterNames[t.filter])
 	if t.Loading() {
 		title += " " + kit.Spinner()
 	}
-	empty := "실행 없음"
+	empty := i18n.T("실행 없음")
 	if t.cancelList != nil {
 		empty = kit.LoadingText()
 	}
@@ -111,7 +113,7 @@ const jobsFirstLine = 2
 func (t *tab) detailLines(w, h int) []string {
 	run, ok := t.runs[t.sel]
 	if t.sel == 0 || !ok {
-		return []string{kit.StyleDim.Render("선택된 실행 없음")}
+		return []string{kit.StyleDim.Render(i18n.T("선택된 실행 없음"))}
 	}
 	meta := fmt.Sprintf("%s · %s · %s · %s", run.Workflow, run.Branch, run.Event, resultText(run.Status, run.Conclusion))
 	lines := []string{
@@ -123,7 +125,7 @@ func (t *tab) detailLines(w, h int) []string {
 		if j, ok := t.selectedJob(); ok {
 			name = string(j.Name)
 		}
-		lines = append(lines, kit.StyleDim.Render("잡 · "+name))
+		lines = append(lines, kit.StyleDim.Render(i18n.T("잡 · ")+name))
 		return append(lines, strings.Split(t.pager.View(w, h-len(lines)), "\n")...)
 	}
 	return append(lines, t.jobLines(h-len(lines))...)
@@ -135,11 +137,11 @@ func (t *tab) jobLines(avail int) []string {
 	js, loaded := t.jobs[t.sel]
 	switch {
 	case !loaded && t.jobsFailed[t.sel]:
-		return []string{"불러오지 못했습니다. r 로 다시 시도합니다."}
+		return []string{i18n.T("불러오지 못했습니다. r 로 다시 시도합니다.")}
 	case !loaded:
 		return []string{kit.LoadingText()}
 	case len(js) == 0:
-		return []string{"(잡 없음)"}
+		return []string{i18n.T("(잡 없음)")}
 	}
 	cur := t.jobIndex()
 	start := min(max(cur-max(avail, 1)+1, 0), len(js))

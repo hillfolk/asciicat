@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hillfolk/asciicat/internal/i18n"
+
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/hillfolk/asciicat/internal/gh"
@@ -144,7 +146,7 @@ func New(d kit.Deps) kit.Tab {
 	return t
 }
 
-func (t *tab) Name() string { return tabName }
+func (t *tab) Name() string { return i18n.T(tabName) }
 
 // UpdatedAt is when the list was last loaded successfully.
 func (t *tab) UpdatedAt() time.Time { return t.updated }
@@ -158,8 +160,8 @@ func (t *tab) CapturesInput() bool { return t.list.Filtering() }
 
 func (t *tab) Hints() []kit.Hint {
 	return []kit.Hint{
-		{Key: "enter/esc", Label: "들어가기/뒤로"}, {Key: "f", Label: "필터"}, {Key: "r", Label: "새로고침"},
-		{Key: "space", Label: "선택"}, {Key: "R", Label: "재실행"}, {Key: "x", Label: "취소"}, {Key: "w", Label: "워크플로 실행"}, {Key: "o", Label: "브라우저"},
+		{Key: "enter/esc", Label: i18n.T("들어가기/뒤로")}, {Key: "f", Label: i18n.T("필터")}, {Key: "r", Label: i18n.T("새로고침")},
+		{Key: "space", Label: i18n.T("선택")}, {Key: "R", Label: i18n.T("재실행")}, {Key: "x", Label: i18n.T("취소")}, {Key: "w", Label: i18n.T("워크플로 실행")}, {Key: "o", Label: i18n.T("브라우저")},
 	}
 }
 
@@ -367,12 +369,12 @@ func (t *tab) escape() tea.Cmd {
 		t.level = lvlRuns
 	case kit.EscCancelList:
 		t.cancelListLoad()
-		return tea.Batch(kit.StatusCmd("불러오기를 취소했습니다"), t.scheduleTick())
+		return tea.Batch(kit.StatusCmd(i18n.T("불러오기를 취소했습니다")), t.scheduleTick())
 	case kit.EscCancelDetail:
 		t.jobFlight[t.sel].cancel()
 		delete(t.jobFlight, t.sel)
 		t.jobsFailed[t.sel] = true
-		return kit.StatusCmd("불러오기를 취소했습니다")
+		return kit.StatusCmd(i18n.T("불러오기를 취소했습니다"))
 	case kit.EscClearFilter:
 		t.list.ClearFilter()
 		return t.syncSelection()
@@ -772,7 +774,7 @@ func (t *tab) onAction(m actionDoneMsg) tea.Cmd {
 
 func (t *tab) cancelBulk() tea.Cmd {
 	t.bulk.Cancel()
-	return kit.StatusCmd("일괄 작업을 취소합니다")
+	return kit.StatusCmd(i18n.T("일괄 작업을 취소합니다"))
 }
 
 // onBulkDone reports a finished bulk action, drops the marks of the runs it

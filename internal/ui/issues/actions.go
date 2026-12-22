@@ -2,9 +2,10 @@ package issues
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strconv"
+
+	"github.com/hillfolk/asciicat/internal/i18n"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -30,8 +31,8 @@ func runAction(done actionDoneMsg, fn func(ctx context.Context) error) tea.Cmd {
 // already sanitized (it comes from a safe.Line).
 func closeRequest(d kit.Deps, n int, title string) kit.ConfirmRequest {
 	return kit.ConfirmRequest{
-		Tab:    tabName,
-		Prompt: fmt.Sprintf("이슈 #%d 을 닫습니다: %s", n, title),
+		Tab:    i18n.T(tabName),
+		Prompt: fmt.Sprintf(i18n.T("이슈 #%d 을 닫습니다: %s"), n, title),
 		Run:    func(int, bool) tea.Cmd { return closeCmd(d, n) },
 	}
 }
@@ -43,14 +44,14 @@ func closeFn(d kit.Deps, n int) func(ctx context.Context) error {
 
 // closeCmd builds the command that closes issue n.
 func closeCmd(d kit.Deps, n int) tea.Cmd {
-	done := actionDoneMsg{n: n, text: fmt.Sprintf("이슈 #%d 을 닫았습니다", n), refresh: true}
+	done := actionDoneMsg{n: n, text: fmt.Sprintf(i18n.T("이슈 #%d 을 닫았습니다"), n), refresh: true}
 	return runAction(done, closeFn(d, n))
 }
 
 // tagBulkClose tags the BulkDoneMsg of a bulk close.
 const tagBulkClose = "issues-close"
 
-var errNothingToClose = errors.New("닫을 수 있는 열린 이슈가 없습니다")
+var errNothingToClose = i18n.Err("닫을 수 있는 열린 이슈가 없습니다")
 
 // bulkCloseKey asks before closing every marked issue that is still open.
 func (t *tab) bulkCloseKey() tea.Cmd {
@@ -71,8 +72,8 @@ func (t *tab) bulkCloseKey() tea.Cmd {
 		return kit.StatusErrCmd(errNothingToClose)
 	}
 	return kit.ConfirmCmd(kit.ConfirmRequest{
-		Tab:    tabName,
-		Prompt: kit.BulkPrompt("이슈 닫기", items, excluded, t.list.HiddenMarked()),
+		Tab:    i18n.T(tabName),
+		Prompt: kit.BulkPrompt(i18n.T("이슈 닫기"), items, excluded, t.list.HiddenMarked()),
 		Run: func(int, bool) tea.Cmd {
 			return t.bulk.Start(func(ctx context.Context) tea.Cmd {
 				return kit.RunBulk(ctx, tagBulkClose, items, func(ctx context.Context, id string) error {
@@ -90,7 +91,7 @@ func (t *tab) bulkCloseKey() tea.Cmd {
 // commentCmd posts the file's contents as a comment on issue n and deletes the
 // file afterwards, whether or not posting succeeded.
 func commentCmd(d kit.Deps, n int, path string) tea.Cmd {
-	done := actionDoneMsg{n: n, text: fmt.Sprintf("이슈 #%d 에 코멘트를 남겼습니다", n), refresh: true}
+	done := actionDoneMsg{n: n, text: fmt.Sprintf(i18n.T("이슈 #%d 에 코멘트를 남겼습니다"), n), refresh: true}
 	return runAction(done, func(ctx context.Context) error {
 		defer kit.RemoveTemp(path)
 		return d.GH.CommentIssue(ctx, n, path)
@@ -99,13 +100,13 @@ func commentCmd(d kit.Deps, n int, path string) tea.Cmd {
 
 // developCmd creates and checks out a branch for issue n based on base.
 func developCmd(d kit.Deps, n int, base string) tea.Cmd {
-	done := actionDoneMsg{n: n, text: fmt.Sprintf("이슈 #%d 의 브랜치를 만들고 전환했습니다", n), refresh: true, branchChanged: true}
+	done := actionDoneMsg{n: n, text: fmt.Sprintf(i18n.T("이슈 #%d 의 브랜치를 만들고 전환했습니다"), n), refresh: true, branchChanged: true}
 	return runAction(done, func(ctx context.Context) error { return d.GH.DevelopIssue(ctx, n, base) })
 }
 
 // openCmd opens issue n in the browser.
 func openCmd(d kit.Deps, n int) tea.Cmd {
-	done := actionDoneMsg{n: n, text: fmt.Sprintf("이슈 #%d 을 브라우저로 열었습니다", n)}
+	done := actionDoneMsg{n: n, text: fmt.Sprintf(i18n.T("이슈 #%d 을 브라우저로 열었습니다"), n)}
 	return runAction(done, func(ctx context.Context) error {
 		return d.GH.OpenInBrowser(ctx, "issue", strconv.Itoa(n))
 	})
@@ -147,15 +148,15 @@ func developPrepCmd(d kit.Deps, n int) tea.Cmd {
 		}
 		bases := developBases(string(d.Repo.DefaultBranch), current)
 		if len(bases) == 0 {
-			return prepMsg{err: fmt.Errorf("기준 브랜치를 알 수 없습니다")}
+			return prepMsg{err: i18n.Err("기준 브랜치를 알 수 없습니다")}
 		}
 		choices := make([]string, len(bases))
 		for i, b := range bases {
-			choices[i] = "기준: " + b
+			choices[i] = i18n.T("기준: ") + b
 		}
 		return prepMsg{req: kit.ConfirmRequest{
-			Tab:     tabName,
-			Prompt:  fmt.Sprintf("이슈 #%d 에서 브랜치를 만들고 전환합니다", n),
+			Tab:     i18n.T(tabName),
+			Prompt:  fmt.Sprintf(i18n.T("이슈 #%d 에서 브랜치를 만들고 전환합니다"), n),
 			Choices: choices,
 			Run: func(choice int, _ bool) tea.Cmd {
 				if choice < 0 || choice >= len(bases) {

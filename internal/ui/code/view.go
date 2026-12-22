@@ -2,10 +2,11 @@ package code
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/hillfolk/asciicat/internal/i18n"
 
 	"github.com/charmbracelet/x/ansi"
 
@@ -43,20 +44,20 @@ func branchDetail(ctx context.Context, git *gitinfo.Ops, name, wt string) detail
 	if err != nil || wt == "" {
 		return detailMsg{lines: logLines(cs), err: err}
 	}
-	lines := []string{"워크트리  " + safe.CleanLine(wt)} // display only; git gets the real path
+	lines := []string{i18n.T("워크트리  ") + safe.CleanLine(wt)} // display only; git gets the real path
 	st, err := git.WorktreeStatus(ctx, wt)
 	changed := strings.TrimRight(string(st), "\n")
 	switch {
 	case err != nil:
-		lines = append(lines, kit.StyleDim.Render("변경을 읽지 못했습니다"))
+		lines = append(lines, kit.StyleDim.Render(i18n.T("변경을 읽지 못했습니다")))
 	case strings.TrimSpace(changed) == "":
-		lines = append(lines, kit.StyleOK.Render("커밋하지 않은 변경 없음"))
+		lines = append(lines, kit.StyleOK.Render(i18n.T("커밋하지 않은 변경 없음")))
 	default:
 		files := strings.Split(changed, "\n")
-		lines = append(lines, kit.StyleWarn.Render(fmt.Sprintf("커밋하지 않은 변경 (%d)", len(files))))
+		lines = append(lines, kit.StyleWarn.Render(fmt.Sprintf(i18n.T("커밋하지 않은 변경 (%d)"), len(files))))
 		lines = append(lines, files...)
 	}
-	lines = append(lines, "", kit.StyleTitle.Render("최근 커밋"))
+	lines = append(lines, "", kit.StyleTitle.Render(i18n.T("최근 커밋")))
 	return detailMsg{lines: append(lines, logLines(cs)...)}
 }
 
@@ -119,7 +120,7 @@ func (t *tab) detailWork(section int, id string) func(ctx context.Context) detai
 		if st.Code == untrackedCode {
 			if strings.HasSuffix(path, "/") {
 				return func(context.Context) detailMsg {
-					return detailMsg{lines: []string{kit.StyleDim.Render("(추적되지 않는 디렉터리)")}}
+					return detailMsg{lines: []string{kit.StyleDim.Render(i18n.T("(추적되지 않는 디렉터리)"))}}
 				}
 			}
 			return func(context.Context) detailMsg { return readFileMsg(root, path) }
@@ -137,7 +138,7 @@ func (t *tab) detailWork(section int, id string) func(ctx context.Context) detai
 	case secGraph:
 		if strings.HasPrefix(id, connectorPrefix) {
 			return func(context.Context) detailMsg {
-				return detailMsg{lines: []string{kit.StyleDim.Render("(브랜치를 잇는 선입니다)")}}
+				return detailMsg{lines: []string{kit.StyleDim.Render(i18n.T("(브랜치를 잇는 선입니다)"))}}
 			}
 		}
 		fallthrough
@@ -153,7 +154,7 @@ func (t *tab) detailWork(section int, id string) func(ctx context.Context) detai
 	return func(context.Context) detailMsg { return readFileMsg(root, id) }
 }
 
-var errUnsafePath = errors.New("제어 문자가 포함된 경로는 열 수 없습니다")
+var errUnsafePath = i18n.Err("제어 문자가 포함된 경로는 열 수 없습니다")
 
 func failWork(err error) func(context.Context) detailMsg {
 	return func(context.Context) detailMsg { return detailMsg{err: err} }
@@ -161,7 +162,7 @@ func failWork(err error) func(context.Context) detailMsg {
 
 func logLines(cs []gitinfo.Commit) []string {
 	if len(cs) == 0 {
-		return []string{kit.StyleDim.Render("(커밋 없음)")}
+		return []string{kit.StyleDim.Render(i18n.T("(커밋 없음)"))}
 	}
 	lines := make([]string, len(cs))
 	for i, c := range cs {
@@ -172,7 +173,7 @@ func logLines(cs []gitinfo.Commit) []string {
 
 func diffLines(diff safe.Text) []string {
 	if strings.TrimSpace(string(diff)) == "" {
-		return []string{kit.StyleDim.Render("(변경 없음)")}
+		return []string{kit.StyleDim.Render(i18n.T("(변경 없음)"))}
 	}
 	return kit.ColorDiff(string(diff))
 }
@@ -184,9 +185,9 @@ func readFileMsg(root, rel string) detailMsg {
 	case err != nil:
 		return detailMsg{err: err}
 	case binary:
-		return detailMsg{lines: []string{kit.StyleDim.Render("[바이너리 파일 — 표시하지 않음]")}}
+		return detailMsg{lines: []string{kit.StyleDim.Render(i18n.T("[바이너리 파일 — 표시하지 않음]"))}}
 	case len(lines) == 0:
-		return detailMsg{lines: []string{kit.StyleDim.Render("(빈 파일)")}}
+		return detailMsg{lines: []string{kit.StyleDim.Render(i18n.T("(빈 파일)"))}}
 	}
 	gutter := max(len(strconv.Itoa(len(lines))), 3)
 	out := make([]string, len(lines), len(lines)+1)
@@ -194,7 +195,7 @@ func readFileMsg(root, rel string) detailMsg {
 		out[i] = kit.StyleNumber.Render(fmt.Sprintf("%*d ", gutter, i+1)) + ln
 	}
 	if truncated {
-		out = append(out, kit.StyleDim.Render("… 잘림"))
+		out = append(out, kit.StyleDim.Render(i18n.T("… 잘림")))
 	}
 	return detailMsg{lines: out}
 }
@@ -208,9 +209,9 @@ func (t *tab) refreshPager() {
 	case ok:
 		t.pager.SetStyledLines(lines)
 	case t.failed[t.sel]:
-		t.pager.SetText("불러오지 못했습니다. r 로 다시 시도합니다.")
+		t.pager.SetText(i18n.T("불러오지 못했습니다. r 로 다시 시도합니다."))
 	default:
-		t.pager.SetText("불러오는 중…")
+		t.pager.SetText(i18n.T("불러오는 중…"))
 	}
 }
 
@@ -224,11 +225,11 @@ func (t *tab) listLines(w, h int) []string {
 	if t.truncated() {
 		count += "+"
 	}
-	title := fmt.Sprintf("%s (%s)", sectionNames[t.section], count)
+	title := fmt.Sprintf("%s (%s)", i18n.T(sectionNames[t.section]), count)
 	if t.Loading() {
 		title += " " + kit.Spinner()
 	}
-	empty := emptyTexts[t.section]
+	empty := i18n.T(emptyTexts[t.section])
 	if t.cancelLoad != nil {
 		empty = kit.LoadingText()
 	}
@@ -252,11 +253,11 @@ func (t *tab) truncated() bool {
 func (t *tab) detailLines(w, h int) []string {
 	r, ok := t.list.Selected()
 	if t.sel == "" || !ok {
-		return []string{kit.StyleDim.Render("선택된 항목 없음")}
+		return []string{kit.StyleDim.Render(i18n.T("선택된 항목 없음"))}
 	}
 	head := []string{
 		kit.StyleTitle.Render(ansi.Strip(r.Text)),
-		kit.StyleDim.Render(sectionNames[t.section]),
+		kit.StyleDim.Render(i18n.T(sectionNames[t.section])),
 	}
 	return append(head, strings.Split(t.pager.View(w, h-len(head)), "\n")...)
 }

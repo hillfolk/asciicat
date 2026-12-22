@@ -2,9 +2,10 @@ package actions
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strconv"
+
+	"github.com/hillfolk/asciicat/internal/i18n"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -14,12 +15,12 @@ import (
 )
 
 var (
-	errNoRunToRerun = errors.New("재실행할 실행이 없습니다")
-	errNotActive    = errors.New("진행 중인 실행만 취소할 수 있습니다")
-	errNoWorkflows  = errors.New("활성 워크플로가 없습니다")
-	errDetached     = errors.New("브랜치를 체크아웃한 상태에서 실행하세요")
-	errBranchFilter = errors.New("현재 브랜치 필터는 브랜치를 체크아웃한 상태에서 쓸 수 있습니다")
-	errNoGit        = errors.New("현재 브랜치를 알 수 없습니다")
+	errNoRunToRerun = i18n.Err("재실행할 실행이 없습니다")
+	errNotActive    = i18n.Err("진행 중인 실행만 취소할 수 있습니다")
+	errNoWorkflows  = i18n.Err("활성 워크플로가 없습니다")
+	errDetached     = i18n.Err("브랜치를 체크아웃한 상태에서 실행하세요")
+	errBranchFilter = i18n.Err("현재 브랜치 필터는 브랜치를 체크아웃한 상태에서 쓸 수 있습니다")
+	errNoGit        = i18n.Err("현재 브랜치를 알 수 없습니다")
 )
 
 // actionDoneMsg is the result of a run action. refresh asks the tab to reload
@@ -39,9 +40,9 @@ func runAction(done actionDoneMsg, fn func(ctx context.Context) error) tea.Cmd {
 // rerunRequest asks before rerunning run. Only a run that failed offers
 // "failed jobs only"; any other run is rerun whole.
 func rerunRequest(d kit.Deps, run gh.Run) kit.ConfirmRequest {
-	req := kit.ConfirmRequest{Tab: tabName, Prompt: fmt.Sprintf("실행 #%d 을 재실행합니다", run.Number)}
+	req := kit.ConfirmRequest{Tab: i18n.T(tabName), Prompt: fmt.Sprintf(i18n.T("실행 #%d 을 재실행합니다"), run.Number)}
 	if run.Conclusion == "failure" {
-		req.Choices = []string{"실패한 잡만", "전체"}
+		req.Choices = []string{i18n.T("실패한 잡만"), i18n.T("전체")}
 		req.Run = func(choice int, _ bool) tea.Cmd {
 			if choice < 0 || choice > 1 {
 				return nil
@@ -60,15 +61,15 @@ func rerunFn(d kit.Deps, id int64, failedOnly bool) func(ctx context.Context) er
 }
 
 func rerunCmd(d kit.Deps, run gh.Run, failedOnly bool) tea.Cmd {
-	done := actionDoneMsg{run: run.ID, text: fmt.Sprintf("실행 #%d 을 재실행했습니다", run.Number), refresh: true}
+	done := actionDoneMsg{run: run.ID, text: fmt.Sprintf(i18n.T("실행 #%d 을 재실행했습니다"), run.Number), refresh: true}
 	return runAction(done, rerunFn(d, run.ID, failedOnly))
 }
 
 // cancelRequest asks before cancelling run; the caller checks run.Active().
 func cancelRequest(d kit.Deps, run gh.Run) kit.ConfirmRequest {
 	return kit.ConfirmRequest{
-		Tab:    tabName,
-		Prompt: fmt.Sprintf("실행 #%d 을 취소합니다", run.Number),
+		Tab:    i18n.T(tabName),
+		Prompt: fmt.Sprintf(i18n.T("실행 #%d 을 취소합니다"), run.Number),
 		Run:    func(int, bool) tea.Cmd { return cancelCmd(d, run) },
 	}
 }
@@ -79,7 +80,7 @@ func cancelFn(d kit.Deps, id int64) func(ctx context.Context) error {
 }
 
 func cancelCmd(d kit.Deps, run gh.Run) tea.Cmd {
-	done := actionDoneMsg{run: run.ID, text: fmt.Sprintf("실행 #%d 을 취소했습니다", run.Number), refresh: true}
+	done := actionDoneMsg{run: run.ID, text: fmt.Sprintf(i18n.T("실행 #%d 을 취소했습니다"), run.Number), refresh: true}
 	return runAction(done, cancelFn(d, run.ID))
 }
 
@@ -118,16 +119,16 @@ func (t *tab) bulkKey(rerun bool) tea.Cmd {
 		return kit.StatusErrCmd(errNotActive)
 	}
 	hidden := t.list.HiddenMarked()
-	req := kit.ConfirmRequest{Tab: tabName}
+	req := kit.ConfirmRequest{Tab: i18n.T(tabName)}
 	tag, call := tagBulkCancel, func(id int64, _ bool) func(context.Context) error { return cancelFn(t.d, id) }
 	if rerun {
 		tag, call = tagBulkRerun, func(id int64, failedOnly bool) func(context.Context) error { return rerunFn(t.d, id, failedOnly) }
-		req.Prompt = kit.BulkPrompt("재실행", items, excluded, hidden)
+		req.Prompt = kit.BulkPrompt(i18n.T("재실행"), items, excluded, hidden)
 		if anyFailed {
-			req.Choices = []string{"실패한 잡만", "전체"}
+			req.Choices = []string{i18n.T("실패한 잡만"), i18n.T("전체")}
 		}
 	} else {
-		req.Prompt = kit.BulkPrompt("실행 취소", items, excluded, hidden)
+		req.Prompt = kit.BulkPrompt(i18n.T("실행 취소"), items, excluded, hidden)
 	}
 	req.Run = func(choice int, _ bool) tea.Cmd {
 		if choice < 0 || (len(req.Choices) > 0 && choice >= len(req.Choices)) {
@@ -150,7 +151,7 @@ func (t *tab) bulkKey(rerun bool) tea.Cmd {
 
 // openCmd opens run id in the browser.
 func openCmd(d kit.Deps, id int64) tea.Cmd {
-	done := actionDoneMsg{run: id, text: "실행을 브라우저로 열었습니다"}
+	done := actionDoneMsg{run: id, text: i18n.T("실행을 브라우저로 열었습니다")}
 	return runAction(done, func(ctx context.Context) error {
 		return d.GH.OpenInBrowser(ctx, "run", strconv.FormatInt(id, 10))
 	})
@@ -205,8 +206,8 @@ func workflowPrepCmd(d kit.Deps) tea.Cmd {
 			choices[i] = string(w.Name)
 		}
 		return prepMsg{req: kit.ConfirmRequest{
-			Tab:     tabName,
-			Prompt:  fmt.Sprintf("워크플로를 %s 에서 실행합니다", branch),
+			Tab:     i18n.T(tabName),
+			Prompt:  fmt.Sprintf(i18n.T("워크플로를 %s 에서 실행합니다"), branch),
 			Choices: choices,
 			Run: func(choice int, _ bool) tea.Cmd {
 				if choice < 0 || choice >= len(wfs) {
@@ -219,6 +220,6 @@ func workflowPrepCmd(d kit.Deps) tea.Cmd {
 }
 
 func dispatchCmd(d kit.Deps, w gh.Workflow, branch string) tea.Cmd {
-	done := actionDoneMsg{text: fmt.Sprintf("워크플로 %s 을 %s 에서 실행했습니다", w.Name, branch), refresh: true}
+	done := actionDoneMsg{text: fmt.Sprintf(i18n.T("워크플로 %s 을 %s 에서 실행했습니다"), w.Name, branch), refresh: true}
 	return runAction(done, func(ctx context.Context) error { return d.GH.RunWorkflow(ctx, w.ID, branch) })
 }

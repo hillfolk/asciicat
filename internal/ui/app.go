@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hillfolk/asciicat/internal/i18n"
+
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/hillfolk/asciicat/internal/cmdrun"
@@ -216,7 +218,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // errConfirmDropped is shown when a confirm request arrives at a moment it
 // must not take over the keyboard; its Run is never called.
-var errConfirmDropped = errors.New("확인 창을 열 수 없어 작업을 취소했습니다")
+var errConfirmDropped = i18n.Err("확인 창을 열 수 없어 작업을 취소했습니다")
 
 // canOpenConfirm reports whether r may open now: no dialog is open, the active
 // tab is not taking typed input and r (when it names one) comes from the
@@ -351,15 +353,15 @@ func (m Model) switchTo(i int) (tea.Model, tea.Cmd) {
 
 func (m Model) helpText() string {
 	lines := []string{
-		"공통 키",
-		"  1-4            탭 전환",
-		"  tab/shift+tab  다음/이전 탭",
-		"  ?              도움말",
-		"  e              마지막 오류 전체 보기",
-		"  q              종료",
-		"  ctrl+c         언제나 종료",
+		i18n.T("공통 키"),
+		i18n.T("  1-4            탭 전환"),
+		i18n.T("  tab/shift+tab  다음/이전 탭"),
+		i18n.T("  ?              도움말"),
+		i18n.T("  e              마지막 오류 전체 보기"),
+		i18n.T("  q              종료"),
+		i18n.T("  ctrl+c         언제나 종료"),
 		"",
-		m.tabs[m.active].Name() + " 키",
+		m.tabs[m.active].Name() + i18n.T(" 키"),
 	}
 	for _, h := range m.tabs[m.active].Hints() {
 		lines = append(lines, fmt.Sprintf("  %-14s %s", h.Key, h.Label))
@@ -424,7 +426,7 @@ func (m Model) headerLine() string {
 			}
 			s += sync
 		} else {
-			s += kit.StyleWarn.Render(" upstream 없음")
+			s += kit.StyleWarn.Render(i18n.T(" upstream 없음"))
 		}
 	}
 	if len(m.tabs) > 0 {
@@ -539,18 +541,18 @@ func (m Model) hintLine() string {
 	var parts []string
 	switch {
 	case m.confirm != nil:
-		parts = []string{kit.RenderHint("y", "실행"), kit.RenderHint("enter", "선택한 버튼"), kit.RenderHint("n/esc", "취소"), kit.RenderHint("j/k", "선택"), kit.RenderHint("space", "토글")}
+		parts = []string{kit.RenderHint("y", i18n.T("실행")), kit.RenderHint("enter", i18n.T("선택한 버튼")), kit.RenderHint("n/esc", i18n.T("취소")), kit.RenderHint("j/k", i18n.T("선택")), kit.RenderHint("space", i18n.T("토글"))}
 	case m.overlay != overlayNone:
-		parts = []string{kit.RenderHint("j/k", "스크롤"), kit.RenderHint("esc", "닫기")}
+		parts = []string{kit.RenderHint("j/k", i18n.T("스크롤")), kit.RenderHint("esc", i18n.T("닫기"))}
 	default:
 		if len(m.tabs) > 0 {
 			for _, h := range m.tabs[m.active].Hints() {
 				parts = append(parts, kit.RenderHint(h.Key, h.Label))
 			}
 		}
-		parts = append(parts, kit.RenderHint("?", "도움말"), kit.RenderHint("q", "종료"))
+		parts = append(parts, kit.RenderHint("?", i18n.T("도움말")), kit.RenderHint("q", i18n.T("종료")))
 		if m.fullErr != "" {
-			parts = append(parts, kit.RenderHint("e", "오류"))
+			parts = append(parts, kit.RenderHint("e", i18n.T("오류")))
 		}
 	}
 	return strings.Join(parts, "  ")

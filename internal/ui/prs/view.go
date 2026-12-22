@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/hillfolk/asciicat/internal/i18n"
+
 	"github.com/hillfolk/asciicat/internal/gh"
 	"github.com/hillfolk/asciicat/internal/ui/kit"
 )
@@ -41,11 +43,11 @@ func ciText(c gh.CheckState) string {
 func reviewText(decision string) string {
 	switch decision {
 	case "APPROVED":
-		return "승인"
+		return i18n.T("승인")
 	case "CHANGES_REQUESTED":
-		return "변경 요청"
+		return i18n.T("변경 요청")
 	case "REVIEW_REQUIRED":
-		return "리뷰 필요"
+		return i18n.T("리뷰 필요")
 	case "":
 		return "-"
 	}
@@ -54,7 +56,7 @@ func reviewText(decision string) string {
 
 func rowText(pr gh.PR) string {
 	if pr.IsDraft {
-		return fmt.Sprintf("#%d [초안] %s", pr.Number, pr.Title)
+		return fmt.Sprintf(i18n.T("#%d [초안] %s"), pr.Number, pr.Title)
 	}
 	return fmt.Sprintf("#%d %s", pr.Number, pr.Title)
 }
@@ -63,11 +65,11 @@ func rowText(pr gh.PR) string {
 func stateText(pr gh.PR) string {
 	switch pr.State {
 	case "OPEN":
-		return "열림"
+		return i18n.T("열림")
 	case "MERGED":
-		return "머지됨"
+		return i18n.T("머지됨")
 	case "CLOSED":
-		return "닫힘"
+		return i18n.T("닫힘")
 	}
 	return string(pr.State)
 }
@@ -91,7 +93,7 @@ func checkLine(c gh.Check) string {
 
 func checksText(pr gh.PR) string {
 	if len(pr.CheckRuns) == 0 {
-		return "(체크 없음)"
+		return i18n.T("(체크 없음)")
 	}
 	lines := make([]string, len(pr.CheckRuns))
 	for i, c := range pr.CheckRuns {
@@ -102,7 +104,7 @@ func checksText(pr gh.PR) string {
 
 func commentsText(pr gh.PR) string {
 	if len(pr.Comments) == 0 {
-		return "(코멘트 없음)"
+		return i18n.T("(코멘트 없음)")
 	}
 	var b strings.Builder
 	for i, c := range pr.Comments {
@@ -123,13 +125,13 @@ func (t *tab) refreshPager() {
 	case t.sub == subFiles:
 		t.refreshDiff()
 	case !ok && t.failed[t.sel]:
-		t.pager.SetText("불러오지 못했습니다. r 로 다시 시도합니다.")
+		t.pager.SetText(i18n.T("불러오지 못했습니다. r 로 다시 시도합니다."))
 	case !ok:
-		t.pager.SetText("불러오는 중…")
+		t.pager.SetText(i18n.T("불러오는 중…"))
 	case t.sub == subBody:
 		body := strings.TrimSpace(pr.Body.String())
 		if body == "" {
-			body = "(본문 없음)"
+			body = i18n.T("(본문 없음)")
 		}
 		t.pager.SetText(body)
 	case t.sub == subChecks:
@@ -143,13 +145,13 @@ func (t *tab) refreshDiff() {
 	diff, ok := t.diff[t.sel]
 	switch {
 	case ok && strings.TrimSpace(string(diff)) == "":
-		t.pager.SetText("(변경 없음)")
+		t.pager.SetText(i18n.T("(변경 없음)"))
 	case ok:
 		t.pager.SetStyledLines(kit.ColorDiff(string(diff)))
 	case t.diffFailed[t.sel]:
-		t.pager.SetText("불러오지 못했습니다. r 로 다시 시도합니다.")
+		t.pager.SetText(i18n.T("불러오지 못했습니다. r 로 다시 시도합니다."))
 	default:
-		t.pager.SetText("불러오는 중…")
+		t.pager.SetText(i18n.T("불러오는 중…"))
 	}
 }
 
@@ -159,11 +161,11 @@ func (t *tab) View(w, h int) string {
 }
 
 func (t *tab) listLines(w, h int) []string {
-	title := "PR · " + filterNames[t.filter]
+	title := "PR · " + i18n.T(filterNames[t.filter])
 	if t.Loading() {
 		title += " " + kit.Spinner()
 	}
-	empty := "PR 없음"
+	empty := i18n.T("PR 없음")
 	if t.cancelList != nil {
 		empty = kit.LoadingText()
 	}
@@ -172,7 +174,7 @@ func (t *tab) listLines(w, h int) []string {
 
 func (t *tab) detailLines(w, h int) []string {
 	if t.sel == 0 {
-		return []string{kit.StyleDim.Render("선택된 PR 없음")}
+		return []string{kit.StyleDim.Render(i18n.T("선택된 PR 없음"))}
 	}
 	pr, ok := t.detail[t.sel]
 	if !ok {
@@ -182,10 +184,10 @@ func (t *tab) detailLines(w, h int) []string {
 	if ok {
 		meta += fmt.Sprintf(" · +%d −%d", pr.Additions, pr.Deletions)
 	}
-	head := fmt.Sprintf("%s ← %s   CI %s   리뷰 %s", pr.Base, pr.Head, ciText(pr.Checks), reviewText(string(pr.ReviewDecision)))
+	head := fmt.Sprintf(i18n.T("%s ← %s   CI %s   리뷰 %s"), pr.Base, pr.Head, ciText(pr.Checks), reviewText(string(pr.ReviewDecision)))
 	tabs := make([]string, len(subNames))
 	for i, n := range subNames {
-		label := " " + n + " "
+		label := " " + i18n.T(n) + " "
 		if i == t.sub {
 			label = kit.StyleTabActive.Render(label)
 		} else {
