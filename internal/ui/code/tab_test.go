@@ -250,6 +250,17 @@ func TestBranchDetailWithoutWorktreeShowsOnlyCommits(t *testing.T) {
 	}
 }
 
+func TestBranchDetailSanitizesWorktreePath(t *testing.T) {
+	e := newEnv(t)
+	e.t.d.Root = "/repo/\x1b[31mevil"
+	e.load(t)
+	lines := e.t.content[detailKey(secBranch, "main")]
+	require.NotEmpty(t, lines)
+	assert.NotContains(t, lines[0], "\x1b")
+	assert.Contains(t, lines[0], "evil")
+	assert.Equal(t, 1, e.count("-C /repo/\x1b[31mevil status --short"), "git still gets the real path")
+}
+
 func TestBranchDetailCleanWorktree(t *testing.T) {
 	e := newEnv(t)
 	e.load(t)

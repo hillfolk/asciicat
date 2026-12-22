@@ -43,7 +43,7 @@ func branchDetail(ctx context.Context, git *gitinfo.Ops, name, wt string) detail
 	if err != nil || wt == "" {
 		return detailMsg{lines: logLines(cs), err: err}
 	}
-	lines := []string{"워크트리  " + wt}
+	lines := []string{"워크트리  " + safe.CleanLine(wt)} // display only; git gets the real path
 	st, err := git.WorktreeStatus(ctx, wt)
 	changed := strings.TrimRight(string(st), "\n")
 	switch {
