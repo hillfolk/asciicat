@@ -31,6 +31,8 @@ type headerMsg struct {
 	ahead       int
 	behind      int
 	hasUpstream bool
+	changed     int  // uncommitted paths; 0 when unknown
+	ci          bool // look up the branch's CI state as well
 	err         error
 }
 
@@ -66,6 +68,7 @@ type Model struct {
 	behind      int
 	hasUpstream bool
 	headerReady bool
+	changed     int // uncommitted paths
 
 	// status line
 	status    string
@@ -94,14 +97,17 @@ func (m Model) Err() error { return m.lastErr }
 
 // Init activates the first tab and starts the header and CI lookups.
 func (m Model) Init() tea.Cmd {
-	cmds := []tea.Cmd{m.loadHeader()}
+	cmds := []tea.Cmd{m.loadHeader(true)}
 	if len(m.tabs) > 0 {
 		cmds = append(cmds, m.tabs[0].Activate())
 	}
 	return tea.Batch(cmds...)
 }
 
-func (m Model) loadHeader() tea.Cmd {
+// loadHeader reads the branch, its distance from upstream and the number of
+// uncommitted paths. ci also refreshes the branch's CI state, which costs a
+// GitHub call: a plain refresh skips it.
+func (m Model) loadHeader(ci bool) tea.Cmd {
 	git := m.deps.Git
 	if git == nil {
 		return nil
@@ -110,7 +116,11 @@ func (m Model) loadHeader() tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), kit.QueryTimeout)
 		defer cancel()
 		b, a, bh, up, err := git.Current(ctx)
-		return headerMsg{branch: b, ahead: a, behind: bh, hasUpstream: up, err: err}
+		msg := headerMsg{branch: b, ahead: a, behind: bh, hasUpstream: up, ci: ci, err: err}
+		if err == nil {
+			msg.changed, _ = git.ChangedCount(ctx) // the count is an extra: without it the header just omits it
+		}
+		return msg
 	}
 }
 
@@ -188,7 +198,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case kit.StatusMsg:
 		cmds = append(cmds, m.setStatus(msg))
 	case kit.BranchChangedMsg:
-		cmds = append(cmds, m.loadHeader())
+		cmds = append(cmds, m.loadHeader(true))
 	case headerMsg:
 		if msg.err != nil {
 			cmds = append(cmds, m.setStatus(kit.StatusMsg{Err: msg.err}))
@@ -198,7 +208,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.ciFailed = false
 		}
 		m.branch, m.ahead, m.behind, m.hasUpstream, m.headerReady = msg.branch, msg.ahead, msg.behind, msg.hasUpstream, true
-		if msg.branch != "" && msg.branch != "HEAD" {
+		m.changed = msg.changed
+		if msg.ci && msg.branch != "" && msg.branch != "HEAD" {
 			cmds = append(cmds, m.loadCI(msg.branch))
 		}
 	case ciMsg:
@@ -321,6 +332,9 @@ func (m Model) updateKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.switchTo((m.active + 1) % len(m.tabs))
 	case "shift+tab":
 		return m.switchTo((m.active + len(m.tabs) - 1) % len(m.tabs))
+	case "r": // the tab reloads its own data; the header's git state goes stale the same way
+		nm, cmd := m.toActive(k)
+		return nm, tea.Batch(cmd, m.loadHeader(false))
 	case "?":
 		m.pager.SetText(m.helpText())
 		m.overlay = overlayHelp
@@ -382,11 +396,22 @@ func (m Model) View() string {
 		leftW = w - catWidth - 1
 	}
 
-	// The cat is 3 rows tall: with it, the top chrome is header, tab strip and
-	// a third row that only carries the cat's last line. The body never overlaps it.
-	lines := []string{m.headerLine(), m.tabStrip()}
-	if showCat {
-		lines = append(lines, "")
+	// The cat is 3 rows tall, so with it the top chrome is 3 rows. A wide
+	// window fills them with the logo beside the repository and the git state,
+	// then the tab strip. A narrower one keeps the one-line header and leaves
+	// the third row to the cat's last line. The body never overlaps the chrome.
+	var lines []string
+	switch {
+	case m.wide():
+		lines = []string{
+			" " + kit.StyleLogo.Render(logo[0]) + "   " + kit.StyleRepo.Render(string(m.deps.Repo.NameWithOwner)),
+			" " + kit.StyleLogo.Render(logo[1]) + "   " + m.gitInfo(),
+			m.tabStrip(),
+		}
+	case showCat:
+		lines = []string{m.headerLine(), m.tabStrip(), ""}
+	default:
+		lines = []string{m.headerLine(), m.tabStrip()}
 	}
 	bodyH := max(0, h-len(lines)-2)
 	lines = append(lines, m.bodyLines(w, bodyH)...)
@@ -413,10 +438,43 @@ func (m Model) View() string {
 	return strings.Join(lines, "\n")
 }
 
+// logo is the app name in block letters, two rows tall.
+var logo = [2]string{
+	"▄▀█ █▀ █▀▀ █ █ █▀▀ ▄▀█ ▀█▀",
+	"█▀█ ▄█ █▄▄ █ █ █▄▄ █▀█  █ ",
+}
+
+// logoMinWidth is the window width from which the logo header is used.
+const logoMinWidth = 80
+
+// wide reports that the window has room for the three-row logo header.
+func (m Model) wide() bool {
+	return m.width >= logoMinWidth && m.height >= catMinHeight
+}
+
+// tabRow is the screen row of the tab strip.
+func (m Model) tabRow() int {
+	if m.wide() {
+		return 2
+	}
+	return 1
+}
+
+// headerLine is the one-line header of a window too small for the logo.
 func (m Model) headerLine() string {
 	s := kit.StyleBrand.Render(" asciicat ") + " " + kit.StyleRepo.Render(string(m.deps.Repo.NameWithOwner))
+	if info := m.gitInfo(); info != "" {
+		s += "   " + info
+	}
+	return s
+}
+
+// gitInfo is the branch with its distance from upstream, the number of
+// uncommitted paths when there are any, and when the active tab last loaded.
+func (m Model) gitInfo() string {
+	var parts []string
 	if m.headerReady {
-		s += "   " + kit.StyleBranch.Render(m.branch)
+		s := kit.StyleBranch.Render(m.branch)
 		if m.hasUpstream {
 			sync := fmt.Sprintf(" ↑%d ↓%d", m.ahead, m.behind)
 			if m.ahead > 0 || m.behind > 0 {
@@ -428,15 +486,19 @@ func (m Model) headerLine() string {
 		} else {
 			s += kit.StyleWarn.Render(i18n.T(" upstream 없음"))
 		}
+		parts = append(parts, s)
+		if m.changed > 0 {
+			parts = append(parts, kit.StyleWarn.Render(fmt.Sprintf(i18n.T("변경 %d"), m.changed)))
+		}
 	}
 	if len(m.tabs) > 0 {
 		if st, ok := m.tabs[m.active].(kit.Stamped); ok {
 			if txt := kit.UpdatedText(st.UpdatedAt(), time.Now()); txt != "" {
-				s += "   " + kit.StyleDim.Render(txt)
+				parts = append(parts, kit.StyleDim.Render(txt))
 			}
 		}
 	}
-	return s
+	return strings.Join(parts, kit.StyleDim.Render(" · "))
 }
 
 // tabCells are the tab strip's labels, unstyled; tabStrip draws them one
@@ -487,7 +549,7 @@ func (m Model) updateMouse(e tea.MouseMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	top, bodyH := m.chromeRows()
-	if e.Y == 1 && kind == kit.MouseClick {
+	if e.Y == m.tabRow() && kind == kit.MouseClick {
 		if i := kit.LabelAt(e.X, m.tabCells(), 1); i >= 0 {
 			return m.switchTo(i)
 		}

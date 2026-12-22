@@ -39,6 +39,7 @@ var (
 
 	// Chrome.
 	StyleBrand      = lipgloss.NewStyle().Bold(true).Foreground(colLight).Background(colPink)
+	StyleLogo       = lipgloss.NewStyle().Foreground(colPink)
 	StyleRepo       = lipgloss.NewStyle().Bold(true).Foreground(colBlue)
 	StyleBranch     = lipgloss.NewStyle().Foreground(colGreen)
 	StyleTab        = lipgloss.NewStyle().Foreground(colBlue)

@@ -53,11 +53,12 @@ Tabs:
 	"  e              마지막 오류 전체 보기": "  e              show the last error in full",
 	"  q              종료":           "  q              quit",
 	"  ctrl+c         언제나 종료":       "  ctrl+c         quit from anywhere",
+	"변경 %d":                         "%d changed",
 	" upstream 없음":                  " no upstream",
 	"갱신 ":                           "updated ",
-	"확인 창을 열 수 없어 작업을 취소했습니다":       "The confirmation could not be shown, so the action was cancelled",
-	"[ 실행 (y) ]":                    "[ Run (y) ]",
-	"[ 취소 (n) ]":                    "[ Cancel (n) ]",
+	"확인 창을 열 수 없어 작업을 취소했습니다": "The confirmation could not be shown, so the action was cancelled",
+	"[ 실행 (y) ]": "[ Run (y) ]",
+	"[ 취소 (n) ]": "[ Cancel (n) ]",
 
 	// key hints
 	"실행":       "run",

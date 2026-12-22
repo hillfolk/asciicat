@@ -16,13 +16,14 @@ func click(x, y int) tea.MouseMsg {
 
 func TestClickOnTabStripSwitchesTab(t *testing.T) {
 	m, tabs := newModel(t, nil)
+	// 100x30 is wide, so the tab strip is on row 2.
 	// cells are " 1 A ", " 2 B ", ... one column apart: tab 3 starts at column 12
-	m = send(m, click(13, 1))
+	m = send(m, click(13, 2))
 	assert.Equal(t, 2, m.active)
 	assert.Equal(t, 1, tabs[2].activated)
-	m = send(m, click(5, 1)) // the gap between cells
+	m = send(m, click(5, 2)) // the gap between cells
 	assert.Equal(t, 2, m.active)
-	m = send(m, click(1, 1))
+	m = send(m, click(1, 2))
 	assert.Equal(t, 0, m.active)
 }
 

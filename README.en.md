@@ -5,8 +5,9 @@
 A terminal GitHub viewer for the current repository: browse and act on code, issues, PRs and Actions. GitHub access goes through `gh` and local work through `git`, so no extra token setup is needed.
 
 ```
- asciicat  owner/repo   develop ↑2 ↓0                           /\_/\
- [1]Code  [2]Issues  [3]PRs  [4]Actions                         ( o.o )
+ ▄▀█ █▀ █▀▀ █ █ █▀▀ ▄▀█ ▀█▀   owner/repo                         /\_/\
+ █▀█ ▄█ █▄▄ █ █ █▄▄ █▀█  █    develop ↑2 ↓0 · 3 changed         ( o.o )
+ [1]Code  [2]Issues  [3]PRs  [4]Actions                          > ^ <
 ┌─ PR (open 3) ──────────────┬─ #42 feat: term sidebar ────────────┐
 │ ▸ #42 feat: term sidebar ✓ │ develop ← feat/term   CI ✓  rev 1/1 │
 │   #41 fix: growthtui     ✗ │                                     │
@@ -15,6 +16,8 @@ A terminal GitHub viewer for the current repository: browse and act on code, iss
  enter/esc detail/list  h/l sub-view  f filter  r refresh  n new PR  c checkout
  space select  m merge  C comment  o browser  ? help  q quit
 ```
+
+Below 80 columns the logo gives way to a one-line header. `N changed` in the header counts uncommitted files; `r` refreshes it.
 
 (The UI text itself is in Korean.)
 

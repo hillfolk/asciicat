@@ -134,6 +134,22 @@ func (o *Ops) Current(ctx context.Context) (branch string, ahead, behind int, ha
 	return branch, ahead, behind, true, nil
 }
 
+// ChangedCount is the number of entries `git status` reports: modified, staged
+// and untracked paths (an untracked directory counts once).
+func (o *Ops) ChangedCount(ctx context.Context) (int, error) {
+	out, err := o.readOnly(ctx, "status", "--porcelain")
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, line := range strings.Split(out, "\n") {
+		if strings.TrimSpace(line) != "" {
+			n++
+		}
+	}
+	return n, nil
+}
+
 // Show returns `git show --stat --patch` for a commit.
 func (o *Ops) Show(ctx context.Context, hash string) (safe.Text, error) {
 	if err := checkArg("hash", hash); err != nil {
