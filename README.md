@@ -169,3 +169,7 @@ make lint       # golangci-lint run
 | `internal/ui/kit` | 목록, 분할, 확인 창, 일괄 작업 등 공용 부품 |
 | `internal/ui/{code,issues,prs,actions}` | 탭 |
 | `internal/termui`, `internal/devterm` | `asciicat term`용 |
+
+## 라이선스
+
+[MIT](LICENSE)

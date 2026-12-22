@@ -171,3 +171,7 @@ make lint       # golangci-lint run
 | `internal/ui/kit` | Shared parts: list, split, confirm dialog, bulk runner |
 | `internal/ui/{code,issues,prs,actions}` | The tabs |
 | `internal/termui`, `internal/devterm` | For `asciicat term` |
+
+## License
+
+[MIT](LICENSE)
