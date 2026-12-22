@@ -45,17 +45,27 @@ type mergedInfo struct {
 // kind reports how b is merged, counting only branches that may be deleted:
 // local, not checked out anywhere, not protected and not the base itself.
 func (m mergedInfo) kind(b gitinfo.Branch) mergedKind {
+	if deleteRefusal(b) != nil {
+		return notMerged
+	}
+	return m.tip(b.Name)
+}
+
+// tip reports how the local branch name is merged, whether or not it could be
+// deleted right now: a branch checked out in a worktree counts. Protected
+// branches and the base itself never do.
+func (m mergedInfo) tip(name string) mergedKind {
 	baseShort := m.base
 	if _, short, ok := strings.Cut(m.base, "/"); ok {
 		baseShort = short
 	}
-	if deleteRefusal(b) != nil || protectedBranches[b.Name] || b.Name == m.base || b.Name == baseShort {
+	if protectedBranches[name] || name == m.base || name == baseShort {
 		return notMerged
 	}
 	switch {
-	case m.git[b.Name]:
+	case m.git[name]:
 		return mergedByGit
-	case m.pr[b.Name]:
+	case m.pr[name]:
 		return mergedByPR
 	}
 	return notMerged
@@ -148,24 +158,18 @@ func (t *tab) bulkDeleteKey(force bool) tea.Cmd {
 		verb = i18n.T("브랜치 강제 삭제 (git branch -D)")
 		note = i18n.T("\n머지되지 않은 커밋은 그 브랜치에서 사라집니다.")
 	}
-	git := t.d.Git
 	return kit.ConfirmCmd(kit.ConfirmRequest{
 		Tab:    i18n.T(tabName),
 		Prompt: kit.BulkPrompt(verb, items, excluded, t.list.HiddenMarked()) + note,
 		Run: func(int, bool) tea.Cmd {
-			return t.bulk.Start(func(ctx context.Context) tea.Cmd {
-				return kit.RunBulk(ctx, tagBulkDelete, items, func(ctx context.Context, id string) error {
-					_, err := git.DeleteBranch(ctx, id, forceID[id])
-					return err
-				})
-			})
+			return t.bulkDeleteBranches(items, forceID)
 		},
 	})
 }
 
-// onBulkDone reports a finished bulk delete and reloads.
+// onBulkDone reports a finished bulk delete or worktree removal and reloads.
 func (t *tab) onBulkDone(m kit.BulkDoneMsg) tea.Cmd {
-	if m.Tag != tagBulkDelete {
+	if m.Tag != tagBulkDelete && m.Tag != tagBulkWorktrees {
 		return nil
 	}
 	t.bulk.End()

@@ -165,6 +165,7 @@ func (t *tab) Hints() []kit.Hint {
 		hs = append(hs, kit.Hint{Key: "d", Label: i18n.T("제거")}, kit.Hint{Key: "c", Label: i18n.T("기록 정리")})
 	}
 	return append(hs,
+		kit.Hint{Key: "b", Label: i18n.TC("hint", "일괄 정리")},
 		kit.Hint{Key: "p", Label: "pull"}, kit.Hint{Key: "P", Label: "push"},
 		kit.Hint{Key: "r", Label: i18n.T("새로고침")}, kit.Hint{Key: "o", Label: i18n.T("브라우저")},
 	)
@@ -323,7 +324,7 @@ func (t *tab) escape() tea.Cmd {
 // actionKey handles the keys that act on git. They are single actions kept in actions.go.
 func (t *tab) actionKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	switch k.String() {
-	case "s", "p", "P", "d", "D", "c":
+	case "s", "p", "P", "d", "D", "c", "b":
 		if t.preparing {
 			return kit.StatusErrCmd(kit.ErrPreparing), true
 		}
@@ -343,6 +344,8 @@ func (t *tab) actionKey(k tea.KeyMsg) (tea.Cmd, bool) {
 		return pushPrepCmd(t.d), true
 	case "o":
 		return openCmd(t.d), true
+	case "b":
+		return t.bulkMenuKey(), true
 	case "d", "D", "c":
 		if t.section != secBranch && t.section != secWorktree {
 			return nil, false

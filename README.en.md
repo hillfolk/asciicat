@@ -94,6 +94,7 @@ Error text that comes from git and gh, and the descriptions of the `term` and `v
 | `c` | Branch section: mark every merged branch (delete with `d`) | no |
 | `d` | Branch section: delete the marked branches (or the one under the cursor); git refuses an unmerged one | yes |
 | `D` | Branch section: force delete the marked branches (or the one under the cursor) (`git branch -D`) | yes |
+| `b` | Bulk cleanup menu (from any section): pick one of delete merged branches / remove merged worktrees / prune worktree records whose folder is gone | yes |
 | `d` | Worktree section: remove the selected worktree (`git worktree remove`; git refuses when changes remain) | yes |
 | `c` | Worktree section: drop the records of worktrees whose folder is gone (`git worktree prune`) | yes |
 
@@ -102,6 +103,7 @@ Branch and worktree cleanup lives in the Code tab's branch section and worktree 
 - The checked-out branch, a branch used by another worktree and remote branches are never deleted.
 - Merged branches are labelled on the right of the list. `머지됨` (merged) means the branch is contained in the remote's default branch (`origin/HEAD`, or a local `main`/`master`); `PR 머지됨` (PR merged) means its tip is the last commit of a merged pull request, which is how a squash merge shows. `main`, `master` and `develop` are never labelled.
 - Bulk cleanup: `c` marks every merged branch, `space` takes out the ones to keep, `d` deletes them in one go. A `PR 머지됨` branch loses no commits, so `d` removes it with `git branch -D`. A branch that got more commits after its pull request merged is not labelled.
+- The `b` menu offers only the cleanups that have something to do. A merged worktree is one whose branch is merged; the main worktree, the one you are in and a locked one are left out. git refuses a worktree with uncommitted changes, which counts as a failure. With "also delete the branches of the removed worktrees" on, only the branches of worktrees that were actually removed are deleted.
 - `esc` during a bulk delete skips the remaining items. Branches that failed stay marked for another try.
 - The status line shows the deleted branch's last commit hash; `git branch <name> <hash>` brings it back.
 - The main worktree, the one you are in and a locked one are not removed, and forced removal (`--force`) is not supported.

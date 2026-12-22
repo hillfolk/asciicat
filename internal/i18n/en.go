@@ -190,6 +190,19 @@ Tabs:
 	"폴더가 없는 워크트리 기록 %d개를 정리합니다 (git worktree prune)": "Prune %d worktree records whose folder is gone (git worktree prune)",
 	"워크트리 기록 %d개를 정리했습니다":                            "Pruned %d worktree records",
 
+	"일괄 정리":      "Bulk cleanup",
+	"hint|일괄 정리": "bulk cleanup",
+	"불러오는 중입니다. 잠시 후 다시 시도하세요": "Still loading. Try again in a moment",
+	"머지된 브랜치 %d개 삭제":           "Delete %d merged branches",
+	"머지된 워크트리 %d개 제거":          "Remove %d merged worktrees",
+	"폴더 없는 워크트리 기록 %d개 정리":     "Prune %d worktree records whose folder is gone",
+	"브랜치: ":  "Branches: ",
+	"워크트리: ": "Worktrees: ",
+	"제거한 워크트리의 브랜치도 삭제":                   "also delete the branches of the removed worktrees",
+	"정리할 것이 없습니다":                         "Nothing to clean up",
+	"\n커밋하지 않은 변경이 있는 워크트리는 git 이 거부합니다.": "\ngit refuses a worktree with uncommitted changes.",
+	"워크트리는 제거했지만 브랜치 %s 는 남았습니다: %w":      "the worktree was removed but branch %s is left: %w",
+
 	// issues tab
 	"열림":                "open",
 	"내게 할당":             "assigned to me",
