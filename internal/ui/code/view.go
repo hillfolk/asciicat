@@ -20,17 +20,44 @@ var emptyTexts = [numSections]string{"브랜치 없음", "변경 없음", "커�
 
 const untrackedCode = "??"
 
-// branchRow is one branch line: "*" before the current one, remote-only dimmed,
-// the other worktree's path behind a branch checked out there.
+// branchRow is one branch line, marked the way `git branch` marks it: "*"
+// before the current branch, "+" before one checked out in another worktree.
+// Remote-only branches are dimmed.
 func branchRow(b gitinfo.Branch) kit.Row {
-	text := "  " + b.Name
-	if b.Current {
-		text = "* " + b.Name
+	mark := "  "
+	switch {
+	case b.Current:
+		mark = "* "
+	case b.Worktree != "":
+		mark = "+ "
 	}
-	if b.Worktree != "" {
-		text += " (워크트리: " + b.Worktree + ")"
+	return kit.Row{ID: b.Name, Text: mark + b.Name, Dim: b.Remote}
+}
+
+// branchDetail lists the recent commits of the branch name. When the branch is
+// checked out in the worktree at wt, that worktree's uncommitted changes come
+// first. A status that cannot be read costs only its own lines: the commits
+// still show.
+func branchDetail(ctx context.Context, git *gitinfo.Ops, name, wt string) detailMsg {
+	cs, err := git.Log(ctx, name, branchLogCount)
+	if err != nil || wt == "" {
+		return detailMsg{lines: logLines(cs), err: err}
 	}
-	return kit.Row{ID: b.Name, Text: text, Dim: b.Remote}
+	lines := []string{"워크트리  " + wt}
+	st, err := git.WorktreeStatus(ctx, wt)
+	changed := strings.TrimRight(string(st), "\n")
+	switch {
+	case err != nil:
+		lines = append(lines, kit.StyleDim.Render("변경을 읽지 못했습니다"))
+	case strings.TrimSpace(changed) == "":
+		lines = append(lines, kit.StyleOK.Render("커밋하지 않은 변경 없음"))
+	default:
+		files := strings.Split(changed, "\n")
+		lines = append(lines, kit.StyleWarn.Render(fmt.Sprintf("커밋하지 않은 변경 (%d)", len(files))))
+		lines = append(lines, files...)
+	}
+	lines = append(lines, "", kit.StyleTitle.Render("최근 커밋"))
+	return detailMsg{lines: append(lines, logLines(cs)...)}
 }
 
 func (t *tab) rows() []kit.Row {
@@ -70,10 +97,14 @@ func (t *tab) detailWork(section int, id string) func(ctx context.Context) detai
 	git, root := t.d.Git, t.d.Root
 	switch section {
 	case secBranch:
-		return func(ctx context.Context) detailMsg {
-			cs, err := git.Log(ctx, id, branchLogCount)
-			return detailMsg{lines: logLines(cs), err: err}
+		wt := ""
+		if b, ok := t.branchByName(id); ok {
+			wt = b.Worktree
+			if b.Current {
+				wt = root
+			}
 		}
+		return func(ctx context.Context) detailMsg { return branchDetail(ctx, git, id, wt) }
 	case secChanged:
 		var st gitinfo.FileStatus
 		for _, s := range t.info.Status {

@@ -71,7 +71,7 @@ asciicat
 
 ## Keys per tab
 
-**Code** - `h`/`l` switch the left list between branches, changed files, commits, files, worktrees and the graph. The graph draws the latest 200 commits of every branch as connected lanes (one color per lane); selecting a line opens that commit. Set `NO_COLOR` to turn colors off.
+**Code** - `h`/`l` switch the left list between branches, changed files, commits, files, worktrees and the graph. The graph draws the latest 200 commits of every branch as connected lanes (one color per lane); selecting a line opens that commit. The branch section marks branches like `git branch` does: `*` for the current branch, `+` for one checked out in another worktree. Selecting such a branch shows that worktree's path and its uncommitted files above the recent commits. Set `NO_COLOR` to turn colors off.
 
 | Key | Action | Confirms |
 |---|---|---|

@@ -198,7 +198,75 @@ func TestActivateLoadsOnce(t *testing.T) {
 	assert.Contains(t, v, "* main")
 	assert.Contains(t, v, "feat/x")
 	assert.Contains(t, v, "origin/only-remote")
-	assert.Contains(t, v, "(워크트리: /other/wt)")
+	assert.Contains(t, v, "+ wt")
+	assert.NotContains(t, v, "(워크트리:")
+}
+
+// statusReply answers `git status --short` with out and err, and everything
+// else like the default fixture.
+func (e *env) statusReply(out string, err error) {
+	base := e.reply
+	e.setReply(func(call string) (string, error) {
+		if strings.Contains(call, "status --short") {
+			return out, err
+		}
+		return base(call)
+	})
+}
+
+func TestBranchDetailShowsWorktreeChanges(t *testing.T) {
+	e := newEnv(t)
+	e.statusReply(" M a.go\n?? n.txt\n", nil)
+	e.load(t)
+
+	// the current branch reads the open worktree
+	assert.Equal(t, 1, e.count("-C "+e.root+" status --short"))
+	v := e.view(120, 20)
+	assert.Contains(t, v, "워크트리  "+e.root[:20]) // the temp path is wider than the pane
+	assert.Contains(t, v, "커밋하지 않은 변경 (2)")
+
+	e.selectBranch(t, "wt")
+	v = e.view(120, 20)
+	assert.Equal(t, 1, e.count("-C /other/wt status --short"))
+	assert.Contains(t, v, "워크트리  /other/wt")
+	assert.Contains(t, v, "커밋하지 않은 변경 (2)")
+	assert.Contains(t, v, " M a.go")
+	assert.Contains(t, v, "?? n.txt")
+	assert.Contains(t, v, "최근 커밋")
+	assert.Contains(t, v, "first commit")
+}
+
+func TestBranchDetailWithoutWorktreeShowsOnlyCommits(t *testing.T) {
+	e := newEnv(t)
+	e.load(t)
+	e.selectBranch(t, "feat/x")
+	assert.Equal(t, 1, e.count("status --short"), "only the current branch's worktree was read")
+	for _, name := range []string{"feat/x", "origin/only-remote"} {
+		e.selectBranch(t, name)
+		v := e.view(120, 20)
+		assert.Contains(t, v, "first commit", name)
+		assert.NotContains(t, v, "최근 커밋", name)
+		assert.NotContains(t, v, "커밋하지 않은 변경", name)
+	}
+}
+
+func TestBranchDetailCleanWorktree(t *testing.T) {
+	e := newEnv(t)
+	e.load(t)
+	e.selectBranch(t, "wt")
+	v := e.view(120, 20)
+	assert.Contains(t, v, "커밋하지 않은 변경 없음")
+	assert.Contains(t, v, "first commit")
+}
+
+func TestBranchDetailStatusErrorKeepsCommits(t *testing.T) {
+	e := newEnv(t)
+	e.statusReply("", errors.New("fatal: cannot change to '/other/wt'"))
+	e.load(t)
+	e.selectBranch(t, "wt")
+	v := e.view(120, 20)
+	assert.Contains(t, v, "변경을 읽지 못했습니다")
+	assert.Contains(t, v, "first commit")
 }
 
 func TestSectionsCycle(t *testing.T) {
